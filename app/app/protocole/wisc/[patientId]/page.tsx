@@ -1,0 +1,904 @@
+"use client";
+
+import { useState, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase/browser';
+import { ArrowLeft, Save, RotateCcw, User, Calendar, Brain, Eye, Zap, MemoryStick, Clock, FileText } from 'lucide-react';
+import { User as SupabaseUser } from '@supabase/supabase-js';
+
+interface Patient {
+  id: string;
+  nom: string;
+  prenom: string;
+  date_naissance: string;
+}
+
+interface WISCData {
+  // ICV
+  icv_score: number;
+  icv_analyse: string;
+  icv_similitudes_ns: number;
+  icv_similitudes_obs: string;
+  icv_vocabulaire_ns: number;
+  icv_vocabulaire_obs: string;
+  
+  // IVS
+  ivs_score: number;
+  ivs_analyse: string;
+  ivs_cubes_ns: number;
+  ivs_cubes_obs: string;
+  ivs_puzzles_ns: number;
+  ivs_puzzles_obs: string;
+  
+  // IRF
+  irf_score: number;
+  irf_analyse: string;
+  irf_matrices_ns: number;
+  irf_matrices_obs: string;
+  irf_balances_ns: number;
+  irf_balances_obs: string;
+  
+  // IMT
+  imt_score: number;
+  imt_analyse: string;
+  imt_chiffres_ns: number;
+  imt_chiffres_direct: number;
+  imt_chiffres_inverse: number;
+  imt_chiffres_croissant: number;
+  imt_chiffres_obs: string;
+  imt_images_ns: number;
+  imt_images_obs: string;
+  
+  // IVT
+  ivt_score: number;
+  ivt_analyse: string;
+  ivt_code_ns: number;
+  ivt_code_obs: string;
+  ivt_symbole_ns: number;
+  ivt_symbole_obs: string;
+  
+  // Conclusion
+  conclusion: string;
+}
+
+export default function WISCProtocolPage() {
+  const params = useParams();
+  const router = useRouter();
+  const patientId = params.patientId as string;
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [bilanGenerated, setBilanGenerated] = useState<string | null>(null);
+  const [editingBilan, setEditingBilan] = useState(false);
+  const [wiscData, setWiscData] = useState<WISCData>({
+    // ICV
+    icv_score: 0,
+    icv_analyse: '',
+    icv_similitudes_ns: 0,
+    icv_similitudes_obs: '',
+    icv_vocabulaire_ns: 0,
+    icv_vocabulaire_obs: '',
+    
+    // IVS
+    ivs_score: 0,
+    ivs_analyse: '',
+    ivs_cubes_ns: 0,
+    ivs_cubes_obs: '',
+    ivs_puzzles_ns: 0,
+    ivs_puzzles_obs: '',
+    
+    // IRF
+    irf_score: 0,
+    irf_analyse: '',
+    irf_matrices_ns: 0,
+    irf_matrices_obs: '',
+    irf_balances_ns: 0,
+    irf_balances_obs: '',
+    
+    // IMT
+    imt_score: 0,
+    imt_analyse: '',
+    imt_chiffres_ns: 0,
+    imt_chiffres_direct: 0,
+    imt_chiffres_inverse: 0,
+    imt_chiffres_croissant: 0,
+    imt_chiffres_obs: '',
+    imt_images_ns: 0,
+    imt_images_obs: '',
+    
+    // IVT
+    ivt_score: 0,
+    ivt_analyse: '',
+    ivt_code_ns: 0,
+    ivt_code_obs: '',
+    ivt_symbole_ns: 0,
+    ivt_symbole_obs: '',
+    
+    // Conclusion
+    conclusion: ''
+  });
+
+
+  useEffect(() => {
+    loadPatient();
+  }, [patientId]);
+
+  const loadPatient = async () => {
+    try {
+      const { data: { user: currentUser } } = await supabase.auth.getUser();
+      setUser(currentUser);
+      if (!currentUser) {
+        router.push('/auth');
+        return;
+      }
+
+      const { data: patientData, error } = await supabase
+        .from('patients')
+        .select('*')
+        .eq('id', patientId)
+        .eq('user_id', currentUser.id)
+        .single();
+
+      if (error) {
+        console.error('Erreur lors du chargement du patient:', error);
+        router.push('/app');
+        return;
+      }
+
+      if (patientData) {
+        setPatient(patientData);
+      }
+    } catch (error) {
+      console.error('Erreur:', error);
+      router.push('/app');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInputChange = (field: keyof WISCData, value: string | number) => {
+    setWiscData(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      // Envoyer les données à l'API pour générer le bilan
+      const response = await fetch('/api/mistral/generate-wisc', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          patient: patient,
+          wiscData: wiscData,
+          userId: user?.id
+        }),
+      });
+
+      const result = await response.json();
+      
+      if (result.success) {
+        console.log('Bilan généré avec succès:', result);
+        console.log('Bilan reçu:', result.bilan);
+        setBilanGenerated(result.bilan);
+        // Plus d'alerte moche du navigateur !
+      } else {
+        console.log('Erreur dans la réponse:', result);
+        alert('Erreur lors de la génération du bilan');
+      }
+    } catch (error) {
+      console.error('Erreur lors de la génération:', error);
+      alert('Erreur lors de la génération du bilan');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const calculateAge = (dateNaissance: string) => {
+    const today = new Date();
+    const birthDate = new Date(dateNaissance);
+    let age = today.getFullYear() - birthDate.getFullYear();
+    let monthDiff = today.getMonth() - birthDate.getMonth();
+    
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+      monthDiff += 12;
+    }
+    
+    const dayDiff = today.getDate() - birthDate.getDate();
+    
+    return { years: age, months: monthDiff, days: dayDiff };
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Chargement du protocole...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!patient) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-600 mb-4">Patient non trouvé</p>
+          <button
+            onClick={() => router.push('/app')}
+            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+          >
+            Retour au tableau de bord
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const age = calculateAge(patient.date_naissance);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+      {/* Header élégant */}
+      <div className="bg-white/80 backdrop-blur-sm shadow-lg border-b border-white/20">
+        <div className="max-w-6xl mx-auto px-6 py-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-6">
+              <button
+                onClick={() => router.back()}
+                className="flex items-center space-x-2 text-gray-600 hover:text-gray-900 transition-colors p-2 hover:bg-gray-100 rounded-lg"
+              >
+                <ArrowLeft className="h-5 w-5" />
+                <span className="font-medium">Retour</span>
+              </button>
+              <div>
+                <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+                  Protocole WISC-V
+                </h1>
+                <div className="flex items-center space-x-6 text-sm text-gray-600 mt-2">
+                  <div className="flex items-center space-x-2">
+                    <User className="h-4 w-4" />
+                    <span className="font-medium">{patient.prenom} {patient.nom}</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <Calendar className="h-4 w-4" />
+                    <span>
+                      {age.years} ans, {age.months} mois, {age.days} jours
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="max-w-6xl mx-auto px-6 py-8">
+        <div className="space-y-8">
+          
+          {/* Contexte de l'évaluation */}
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 bg-indigo-100 rounded-xl">
+                <FileText className="h-6 w-6 text-indigo-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800">Contexte de l'évaluation</h2>
+            </div>
+            
+            <textarea
+              value={wiscData.conclusion}
+              onChange={(e) => handleInputChange('conclusion', e.target.value)}
+              rows={4}
+              className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all resize-none"
+              placeholder="Contexte de l'évaluation : motif de consultation, circonstances de passation, observations générales sur l'attitude du patient, etc."
+            />
+          </div>
+          
+          {/* ICV */}
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 bg-blue-100 rounded-xl">
+                <Brain className="h-6 w-6 text-blue-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800">Indice de Compréhension Verbale</h2>
+            </div>
+            
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100">
+              <div className="flex items-center gap-4">
+                <span className="text-lg font-semibold text-gray-700">ICV =</span>
+                <input
+                  type="number"
+                  min="40"
+                  max="160"
+                  value={wiscData.icv_score || ''}
+                  onChange={(e) => handleInputChange('icv_score', parseInt(e.target.value) || 0)}
+                  className="w-24 px-4 py-3 text-center border-2 border-blue-200 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all font-semibold text-lg"
+                  placeholder="100"
+                  inputMode="numeric"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-3">Performance et analyse clinique de l'indice</label>
+              <textarea
+                value={wiscData.icv_analyse}
+                onChange={(e) => handleInputChange('icv_analyse', e.target.value)}
+                rows={4}
+                className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all resize-none"
+                placeholder="Analyse qualitative brève de l'indice (force, fragilité, cohérence avec le profil ou le motif de consultation, etc.)"
+              />
+            </div>
+
+            <div className="space-y-6">
+              <h3 className="text-lg font-semibold text-gray-700 border-b border-gray-200 pb-2">Subtests</h3>
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Similitudes</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.icv_similitudes_ns || ''}
+                      onChange={(e) => handleInputChange('icv_similitudes_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.icv_similitudes_obs}
+                    onChange={(e) => handleInputChange('icv_similitudes_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Vocabulaire</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.icv_vocabulaire_ns || ''}
+                      onChange={(e) => handleInputChange('icv_vocabulaire_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.icv_vocabulaire_obs}
+                    onChange={(e) => handleInputChange('icv_vocabulaire_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* IVS */}
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 bg-green-100 rounded-xl">
+                <Eye className="h-6 w-6 text-green-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800">Indice Visuo-Spatial</h2>
+            </div>
+            
+            <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100">
+              <div className="flex items-center gap-4">
+                <span className="text-lg font-semibold text-gray-700">IVS =</span>
+                <input
+                  type="number"
+                  min="40"
+                  max="160"
+                  value={wiscData.ivs_score || ''}
+                  onChange={(e) => handleInputChange('ivs_score', parseInt(e.target.value) || 0)}
+                  className="w-24 px-4 py-3 text-center border-2 border-green-200 rounded-xl focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-all font-semibold text-lg"
+                  placeholder="100"
+                  inputMode="numeric"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-3">Performance et analyse clinique de l'indice</label>
+              <textarea
+                value={wiscData.ivs_analyse}
+                onChange={(e) => handleInputChange('ivs_analyse', e.target.value)}
+                rows={4}
+                className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-all resize-none"
+                placeholder="Analyse qualitative brève de l'indice (force, fragilité, cohérence avec le profil ou le motif de consultation, etc.)"
+              />
+            </div>
+
+            <div className="space-y-6">
+              <h3 className="text-lg font-semibold text-gray-700 border-b border-gray-200 pb-2">Subtests</h3>
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Cubes</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.ivs_cubes_ns || ''}
+                      onChange={(e) => handleInputChange('ivs_cubes_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-green-500 focus:ring-1 focus:ring-green-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.ivs_cubes_obs}
+                    onChange={(e) => handleInputChange('ivs_cubes_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-green-500 focus:ring-1 focus:ring-green-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Puzzles visuels</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.ivs_puzzles_ns || ''}
+                      onChange={(e) => handleInputChange('ivs_puzzles_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-green-500 focus:ring-1 focus:ring-green-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.ivs_puzzles_obs}
+                    onChange={(e) => handleInputChange('ivs_puzzles_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-green-500 focus:ring-1 focus:ring-green-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* IRF */}
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 bg-purple-100 rounded-xl">
+                <Zap className="h-6 w-6 text-purple-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800">Indice de Raisonnement Fluide</h2>
+            </div>
+            
+            <div className="bg-gradient-to-r from-purple-50 to-violet-50 rounded-xl p-6 border border-purple-100">
+              <div className="flex items-center gap-4">
+                <span className="text-lg font-semibold text-gray-700">IRF =</span>
+                <input
+                  type="number"
+                  min="40"
+                  max="160"
+                  value={wiscData.irf_score || ''}
+                  onChange={(e) => handleInputChange('irf_score', parseInt(e.target.value) || 0)}
+                  className="w-24 px-4 py-3 text-center border-2 border-purple-200 rounded-xl focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all font-semibold text-lg"
+                  placeholder="100"
+                  inputMode="numeric"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-3">Performance et analyse clinique de l'indice</label>
+              <textarea
+                value={wiscData.irf_analyse}
+                onChange={(e) => handleInputChange('irf_analyse', e.target.value)}
+                rows={4}
+                className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all resize-none"
+                placeholder="Analyse qualitative brève de l'indice (force, fragilité, cohérence avec le profil ou le motif de consultation, etc.)"
+              />
+            </div>
+
+            <div className="space-y-6">
+              <h3 className="text-lg font-semibold text-gray-700 border-b border-gray-200 pb-2">Subtests</h3>
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Matrices</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.irf_matrices_ns || ''}
+                      onChange={(e) => handleInputChange('irf_matrices_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.irf_matrices_obs}
+                    onChange={(e) => handleInputChange('irf_matrices_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Balances</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.irf_balances_ns || ''}
+                      onChange={(e) => handleInputChange('irf_balances_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.irf_balances_obs}
+                    onChange={(e) => handleInputChange('irf_balances_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* IMT */}
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 bg-orange-100 rounded-xl">
+                <MemoryStick className="h-6 w-6 text-orange-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800">Indice de Mémoire de Travail</h2>
+            </div>
+            
+            <div className="bg-gradient-to-r from-orange-50 to-amber-50 rounded-xl p-6 border border-orange-100">
+              <div className="flex items-center gap-4">
+                <span className="text-lg font-semibold text-gray-700">IMT =</span>
+                <input
+                  type="number"
+                  min="40"
+                  max="160"
+                  value={wiscData.imt_score || ''}
+                  onChange={(e) => handleInputChange('imt_score', parseInt(e.target.value) || 0)}
+                  className="w-24 px-4 py-3 text-center border-2 border-orange-200 rounded-xl focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all font-semibold text-lg"
+                  placeholder="100"
+                  inputMode="numeric"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-3">Performance et analyse clinique de l'indice</label>
+              <textarea
+                value={wiscData.imt_analyse}
+                onChange={(e) => handleInputChange('imt_analyse', e.target.value)}
+                rows={4}
+                className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all resize-none"
+                placeholder="Analyse qualitative brève de l'indice (force, fragilité, cohérence avec le profil ou le motif de consultation, etc.)"
+              />
+            </div>
+
+            <div className="space-y-6">
+              <h3 className="text-lg font-semibold text-gray-700 border-b border-gray-200 pb-2">Subtests</h3>
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Mémoire des chiffres</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.imt_chiffres_ns || ''}
+                      onChange={(e) => handleInputChange('imt_chiffres_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  
+                  <div className="grid grid-cols-3 gap-3 mb-4">
+                    <div>
+                      <label className="block text-xs text-gray-600 mb-1">ampan ordre direct</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="19"
+                        value={wiscData.imt_chiffres_direct || ''}
+                        onChange={(e) => handleInputChange('imt_chiffres_direct', parseInt(e.target.value) || 0)}
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-center"
+                        inputMode="numeric"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-600 mb-1">ampan ordre inverse</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="19"
+                        value={wiscData.imt_chiffres_inverse || ''}
+                        onChange={(e) => handleInputChange('imt_chiffres_inverse', parseInt(e.target.value) || 0)}
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-center"
+                        inputMode="numeric"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-600 mb-1">ampan ordre croissant</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="19"
+                        value={wiscData.imt_chiffres_croissant || ''}
+                        onChange={(e) => handleInputChange('imt_chiffres_croissant', parseInt(e.target.value) || 0)}
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-center"
+                        inputMode="numeric"
+                      />
+                    </div>
+                  </div>
+                  
+                  <textarea
+                    value={wiscData.imt_chiffres_obs}
+                    onChange={(e) => handleInputChange('imt_chiffres_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Mémoire des images</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.imt_images_ns || ''}
+                      onChange={(e) => handleInputChange('imt_images_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.imt_images_obs}
+                    onChange={(e) => handleInputChange('imt_images_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* IVT */}
+          <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 bg-red-100 rounded-xl">
+                <Clock className="h-6 w-6 text-red-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-800">Indice de Vitesse de Traitement</h2>
+            </div>
+            
+            <div className="bg-gradient-to-r from-red-50 to-rose-50 rounded-xl p-6 border border-red-100">
+              <div className="flex items-center gap-4">
+                <span className="text-lg font-semibold text-gray-700">IVT =</span>
+                <input
+                  type="number"
+                  min="40"
+                  max="160"
+                  value={wiscData.ivt_score || ''}
+                  onChange={(e) => handleInputChange('ivt_score', parseInt(e.target.value) || 0)}
+                  className="w-24 px-4 py-3 text-center border-2 border-red-200 rounded-xl focus:border-red-500 focus:ring-2 focus:ring-red-200 transition-all font-semibold text-lg"
+                  placeholder="100"
+                  inputMode="numeric"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-3">Performance et analyse clinique de l'indice</label>
+              <textarea
+                value={wiscData.ivt_analyse}
+                onChange={(e) => handleInputChange('ivt_analyse', e.target.value)}
+                rows={4}
+                className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-red-500 focus:ring-2 focus:ring-red-200 transition-all resize-none"
+                placeholder="Analyse qualitative brève de l'indice (force, fragilité, cohérence avec le profil ou le motif de consultation, etc.)"
+              />
+            </div>
+
+            <div className="space-y-6">
+              <h3 className="text-lg font-semibold text-gray-700 border-b border-gray-200 pb-2">Subtests</h3>
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Code</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.ivt_code_ns || ''}
+                      onChange={(e) => handleInputChange('ivt_code_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.ivt_code_obs}
+                    onChange={(e) => handleInputChange('ivt_code_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+
+                <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-sm font-medium text-gray-700">Symbole</span>
+                    <span className="text-xs text-gray-500">NS =</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="19"
+                      value={wiscData.ivt_symbole_ns || ''}
+                      onChange={(e) => handleInputChange('ivt_symbole_ns', parseInt(e.target.value) || 0)}
+                      className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200"
+                      placeholder="10"
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <textarea
+                    value={wiscData.ivt_symbole_obs}
+                    onChange={(e) => handleInputChange('ivt_symbole_obs', e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200 text-sm"
+                    placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+
+          {/* Bouton Générer */}
+          <div className="flex justify-center pt-8">
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="bg-gradient-to-r from-green-600 to-emerald-600 text-white px-12 py-4 rounded-2xl hover:from-green-700 hover:to-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-3 shadow-2xl hover:shadow-green-500/25 transition-all duration-300 text-lg font-semibold"
+            >
+              <FileText className="h-6 w-6" />
+              <span>{saving ? 'Génération...' : 'Générer le rapport'}</span>
+            </button>
+          </div>
+
+          {/* Zone d'édition du bilan */}
+          <div className="bg-white rounded-lg shadow-lg border p-6 mt-8">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold text-gray-800">
+                {editingBilan ? 'Éditeur de bilan' : 'Bilan généré'}
+              </h2>
+              <div className="flex space-x-3">
+                {bilanGenerated && (
+                  <>
+                    <button
+                      onClick={() => setEditingBilan(!editingBilan)}
+                      className={`px-4 py-2 rounded-lg transition-colors ${
+                        editingBilan 
+                          ? 'bg-green-600 hover:bg-green-700 text-white' 
+                          : 'bg-yellow-600 hover:bg-yellow-700 text-white'
+                      }`}
+                    >
+                      {editingBilan ? 'Aperçu' : 'Modifier'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (bilanGenerated) {
+                          navigator.clipboard.writeText(bilanGenerated);
+                        }
+                      }}
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
+                    >
+                      Copier
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => {
+                    setBilanGenerated(null);
+                    setEditingBilan(false);
+                  }}
+                  className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+            
+            <div className="bg-gray-50 rounded-lg p-4 border">
+              {bilanGenerated ? (
+                editingBilan ? (
+                  <textarea
+                    value={bilanGenerated}
+                    onChange={(e) => setBilanGenerated(e.target.value)}
+                    className="w-full h-96 p-4 border rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Modifiez votre bilan ici..."
+                  />
+                ) : (
+                  <pre className="whitespace-pre-wrap text-sm text-gray-700">
+                    {bilanGenerated}
+                  </pre>
+                )
+              ) : (
+                <p className="text-gray-500 italic">Cliquez sur "Générer le rapport" pour voir le bilan ici.</p>
+              )}
+            </div>
+            
+            {/* Boutons d'action supplémentaires */}
+            {bilanGenerated && editingBilan && (
+              <div className="flex justify-end space-x-3 mt-4 pt-4 border-t">
+                <button
+                  onClick={() => {
+                    // TODO: Sauvegarder le bilan modifié
+                    alert('Fonctionnalité de sauvegarde à venir !');
+                  }}
+                  className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg transition-colors"
+                >
+                  Enregistrer
+                </button>
+                <button
+                  onClick={() => {
+                    // TODO: Exporter en PDF
+                    alert('Fonctionnalité d\'export PDF à venir !');
+                  }}
+                  className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded-lg transition-colors"
+                >
+                  Exporter PDF
+                </button>
+              </div>
+            )}
+          </div>
+
+        </div>
+      </div>
+    </div>
+  );
+}

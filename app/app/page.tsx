@@ -1,36 +1,391 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { supabase } from "@/lib/supabase/browser";
 import { User } from "@supabase/supabase-js";
-import { Loader2, LogOut } from "lucide-react";
+import { Loader2, LogOut, Plus, User as UserIcon, Calendar, Clock, MoreVertical, Edit, Archive, Trash2, Upload, FileText, X } from "lucide-react";
 
-export default function AppPageSimple() {
+// Schéma de validation pour le formulaire de patient
+const patientSchema = z.object({
+  nom: z.string().min(1, "Le nom est obligatoire"),
+  prenom: z.string().min(1, "Le prénom est obligatoire"),
+  date_naissance: z.string().min(1, "La date de naissance est obligatoire"),
+});
+
+type PatientForm = z.infer<typeof patientSchema>;
+
+interface Patient {
+  id: string;
+  nom: string;
+  prenom: string;
+  date_naissance: string;
+  created_at: string;
+}
+
+export default function DashboardPage() {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [showModal, setShowModal] = useState(false);
+  const [creatingPatient, setCreatingPatient] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+  const [deletingPatient, setDeletingPatient] = useState(false);
+  const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
+  const [updatingPatient, setUpdatingPatient] = useState(false);
+  const [showArchiveConfirm, setShowArchiveConfirm] = useState<Patient | null>(null);
+  
+  // États pour l'upload de bilans de référence
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [referenceFiles, setReferenceFiles] = useState<any[]>([]);
+  const [dragActive, setDragActive] = useState(false);
+
+  // Fermer le menu en cliquant dans le vide
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (openMenuId && !(event.target as Element).closest('.menu-container')) {
+        setOpenMenuId(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [openMenuId]);
+
+  const form = useForm<PatientForm>({
+    resolver: zodResolver(patientSchema),
+    defaultValues: {
+      nom: "",
+      prenom: "",
+      date_naissance: "",
+    },
+  });
+
+  const editForm = useForm<PatientForm>({
+    resolver: zodResolver(patientSchema),
+    defaultValues: {
+      nom: "",
+      prenom: "",
+      date_naissance: "",
+    },
+  });
+
+  // Calculer l'âge chronologique précis (années, mois, jours)
+  const calculateAge = (dateNaissance: string) => {
+    const today = new Date();
+    const birthDate = new Date(dateNaissance);
+    
+    let years = today.getFullYear() - birthDate.getFullYear();
+    let months = today.getMonth() - birthDate.getMonth();
+    let days = today.getDate() - birthDate.getDate();
+    
+    // Ajuster si les jours sont négatifs
+    if (days < 0) {
+      months--;
+      // Obtenir le dernier jour du mois précédent
+      const lastMonth = new Date(today.getFullYear(), today.getMonth(), 0);
+      days += lastMonth.getDate();
+    }
+    
+    // Ajuster si les mois sont négatifs
+    if (months < 0) {
+      years--;
+      months += 12;
+    }
+    
+    // Formater l'affichage
+    const parts = [];
+    if (years > 0) parts.push(`${years} an${years > 1 ? 's' : ''}`);
+    if (months > 0) parts.push(`${months} mois`);
+    if (days > 0) parts.push(`${days} jour${days > 1 ? 's' : ''}`);
+    
+    return parts.length > 0 ? parts.join(', ') : '0 jour';
+  };
+
+  // Charger les patients
+  const loadPatients = async () => {
+    if (!user) return;
+    
+    try {
+      const { data, error } = await supabase
+        .from('patients')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('prenom', { ascending: true }); // Tri alphabétique par prénom
+
+      if (error) {
+        console.error('Erreur lors du chargement des patients:', error);
+        return;
+      }
+
+      setPatients(data || []);
+    } catch (error) {
+      console.error('Erreur lors du chargement des patients:', error);
+    }
+  };
+
+  // Fonctions pour l'upload de bilans de référence
+  const loadReferenceFiles = async () => {
+    if (!user) return;
+    
+    try {
+      const { data, error } = await supabase
+        .from('bilans_reference')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('uploaded_at', { ascending: false });
+      
+      if (error) {
+        console.error('Erreur lors du chargement des fichiers:', error);
+        return;
+      }
+      
+      setReferenceFiles(data || []);
+    } catch (error) {
+      console.error('Erreur lors du chargement des fichiers:', error);
+    }
+  };
 
   useEffect(() => {
-    // Vérifier l'état de connexion (une seule fois)
+    // Vérifier l'état de connexion
     supabase.auth.getUser().then(({ data: { user } }) => {
       setUser(user);
       setLoading(false);
       if (!user) {
-        console.log("Pas d'utilisateur, redirection vers /auth");
-        window.location.replace("/auth");
+        router.replace("/auth");
+      } else {
+        loadPatients();
+        loadReferenceFiles();
       }
     });
-  }, []);
+
+    // Écouter les changements d'état
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        setUser(session?.user ?? null);
+        setLoading(false);
+        if (!session?.user) {
+          router.replace("/auth");
+        } else {
+          loadPatients();
+        }
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, [router, user]);
 
   const handleSignOut = async () => {
-    console.log("signing out");
     setSigningOut(true);
     try {
       await supabase.auth.signOut();
-      window.location.assign("/auth");
+      router.replace("/auth");
     } catch (error) {
       console.error("Erreur lors de la déconnexion:", error);
       setSigningOut(false);
+    }
+  };
+
+  const onSubmit = async (data: PatientForm) => {
+    if (!user) return;
+
+    setCreatingPatient(true);
+    setSuccessMessage(null);
+
+    try {
+      const { error } = await supabase
+        .from('patients')
+        .insert({
+          nom: data.nom,
+          prenom: data.prenom,
+          date_naissance: data.date_naissance,
+          user_id: user.id,
+        });
+
+      if (error) {
+        console.error('Erreur lors de la création du patient:', error);
+        return;
+      }
+
+      setSuccessMessage("Dossier créé avec succès !");
+      setShowModal(false);
+      form.reset();
+      loadPatients(); // Recharger la liste
+      
+      // Masquer le message de succès après 3 secondes
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (error) {
+      console.error('Erreur lors de la création du patient:', error);
+    } finally {
+      setCreatingPatient(false);
+    }
+  };
+
+  const handleViewPatient = (patientId: string) => {
+    router.push(`/app/patient/${patientId}`);
+  };
+
+  const handleEditPatient = (patient: Patient) => {
+    setEditingPatient(patient);
+    editForm.reset({
+      nom: patient.nom,
+      prenom: patient.prenom,
+      date_naissance: patient.date_naissance,
+    });
+    setOpenMenuId(null);
+  };
+
+  const onEditSubmit = async (data: PatientForm) => {
+    if (!user || !editingPatient) return;
+
+    setUpdatingPatient(true);
+    setSuccessMessage(null);
+
+    try {
+      const { error } = await supabase
+        .from('patients')
+        .update({
+          nom: data.nom,
+          prenom: data.prenom,
+          date_naissance: data.date_naissance,
+        })
+        .eq('id', editingPatient.id)
+        .eq('user_id', user.id);
+
+      if (error) {
+        console.error('Erreur lors de la mise à jour:', error);
+        return;
+      }
+
+      setSuccessMessage("Dossier modifié avec succès !");
+      setEditingPatient(null);
+      editForm.reset();
+      loadPatients(); // Recharger la liste
+      
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (error) {
+      console.error('Erreur lors de la mise à jour:', error);
+    } finally {
+      setUpdatingPatient(false);
+    }
+  };
+
+  const handleArchivePatient = (patient: Patient) => {
+    setShowArchiveConfirm(patient);
+    setOpenMenuId(null);
+  };
+
+  const confirmArchivePatient = async () => {
+    if (!user || !showArchiveConfirm) return;
+    
+    try {
+      console.log('Début archivage pour:', showArchiveConfirm.prenom, showArchiveConfirm.nom);
+      console.log('Données à archiver:', {
+        id: showArchiveConfirm.id,
+        nom: showArchiveConfirm.nom,
+        prenom: showArchiveConfirm.prenom,
+        date_naissance: showArchiveConfirm.date_naissance,
+        user_id: user.id,
+        original_created_at: showArchiveConfirm.created_at
+      });
+
+      // Vérifier d'abord si la table patient_archives existe
+      const { data: testData, error: testError } = await supabase
+        .from('patient_archives')
+        .select('count')
+        .limit(1);
+
+      if (testError) {
+        console.error('Table patient_archives n\'existe pas:', testError);
+        setSuccessMessage('Erreur: Table archives non créée. Veuillez exécuter le script SQL.');
+        setTimeout(() => setSuccessMessage(null), 5000);
+        return;
+      }
+
+      // Archiver le patient (déplacer vers table archives)
+      const { data: insertData, error: insertError } = await supabase
+        .from('patient_archives')
+        .insert({
+          id: showArchiveConfirm.id,
+          nom: showArchiveConfirm.nom,
+          prenom: showArchiveConfirm.prenom,
+          date_naissance: showArchiveConfirm.date_naissance,
+          user_id: user.id,
+          archived_at: new Date().toISOString(),
+          original_created_at: showArchiveConfirm.created_at
+        })
+        .select();
+
+      if (insertError) {
+        console.error('Erreur lors de l\'insertion dans les archives:', insertError);
+        setSuccessMessage(`Erreur d'archivage: ${insertError.message}`);
+        setTimeout(() => setSuccessMessage(null), 5000);
+        return;
+      }
+
+      console.log('Insertion réussie:', insertData);
+
+      // Supprimer de la table principale
+      const { error: deleteError } = await supabase
+        .from('patients')
+        .delete()
+        .eq('id', showArchiveConfirm.id);
+
+      if (deleteError) {
+        console.error('Erreur lors de la suppression:', deleteError);
+        setSuccessMessage('Erreur lors de la suppression du dossier principal');
+        setTimeout(() => setSuccessMessage(null), 5000);
+        return;
+      }
+
+      setSuccessMessage(`${showArchiveConfirm.prenom} ${showArchiveConfirm.nom} archivé avec succès !`);
+      loadPatients();
+      setShowArchiveConfirm(null);
+      
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (error) {
+      console.error('Erreur générale lors de l\'archivage:', error);
+      setSuccessMessage('Erreur inattendue lors de l\'archivage');
+      setTimeout(() => setSuccessMessage(null), 5000);
+    }
+  };
+
+  const handleDeletePatient = async (patientId: string) => {
+    if (!user) return;
+    
+    setDeletingPatient(true);
+    
+    try {
+      const { error } = await supabase
+        .from('patients')
+        .delete()
+        .eq('id', patientId)
+        .eq('user_id', user.id);
+
+      if (error) {
+        console.error('Erreur lors de la suppression:', error);
+        return;
+      }
+
+      setSuccessMessage("Dossier supprimé avec succès !");
+      loadPatients();
+      setShowDeleteConfirm(null);
+      
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (error) {
+      console.error('Erreur lors de la suppression:', error);
+    } finally {
+      setDeletingPatient(false);
     }
   };
 
@@ -45,6 +400,130 @@ export default function AppPageSimple() {
     );
   }
 
+  const handleFileUpload = async (files: FileList) => {
+    if (!user) return;
+    
+    // Vérifier la limite de 10 fichiers
+    if (referenceFiles.length + files.length > 10) {
+      alert('Vous ne pouvez pas avoir plus de 10 fichiers de référence.');
+      return;
+    }
+    
+    setUploading(true);
+    
+    try {
+      for (const file of Array.from(files)) {
+        // Vérifier que c'est un PDF
+        if (file.type !== 'application/pdf') {
+          alert(`Le fichier ${file.name} n'est pas un PDF.`);
+          continue;
+        }
+        
+        // Vérifier la taille (max 10MB)
+        if (file.size > 10 * 1024 * 1024) {
+          alert(`Le fichier ${file.name} est trop volumineux (max 10MB).`);
+          continue;
+        }
+        
+        // Créer le chemin avec l'ID utilisateur
+        const filePath = `${user.id}/${Date.now()}-${file.name}`;
+        
+        // Upload vers Supabase Storage
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('bilans-reference')
+          .upload(filePath, file);
+        
+        if (uploadError) {
+          console.error('Erreur upload:', uploadError);
+          alert(`Erreur lors de l'upload de ${file.name}`);
+          continue;
+        }
+        
+        // Enregistrer les métadonnées
+        const { error: insertError } = await supabase
+          .from('bilans_reference')
+          .insert({
+            user_id: user.id,
+            file_name: file.name,
+            file_path: uploadData.path,
+            file_size: file.size
+          });
+        
+        if (insertError) {
+          console.error('Erreur métadonnées:', insertError);
+          // Supprimer le fichier uploadé si erreur métadonnées
+          await supabase.storage.from('bilans-reference').remove([filePath]);
+          continue;
+        }
+      }
+      
+      // Recharger la liste des fichiers
+      await loadReferenceFiles();
+      setSuccessMessage('Fichiers uploadés avec succès !');
+      
+    } catch (error) {
+      console.error('Erreur lors de l\'upload:', error);
+      alert('Erreur lors de l\'upload des fichiers');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const deleteReferenceFile = async (fileId: string, filePath: string) => {
+    if (!user) return;
+    
+    try {
+      // Supprimer de Supabase Storage
+      const { error: storageError } = await supabase.storage
+        .from('bilans-reference')
+        .remove([filePath]);
+      
+      if (storageError) {
+        console.error('Erreur suppression storage:', storageError);
+      }
+      
+      // Supprimer les métadonnées
+      const { error: deleteError } = await supabase
+        .from('bilans_reference')
+        .delete()
+        .eq('id', fileId)
+        .eq('user_id', user.id);
+      
+      if (deleteError) {
+        console.error('Erreur suppression métadonnées:', deleteError);
+        return;
+      }
+      
+      // Recharger la liste
+      await loadReferenceFiles();
+      setSuccessMessage('Fichier supprimé avec succès !');
+      
+    } catch (error) {
+      console.error('Erreur lors de la suppression:', error);
+      alert('Erreur lors de la suppression du fichier');
+    }
+  };
+
+  const handleDrag = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true);
+    } else if (e.type === "dragleave") {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleFileUpload(e.dataTransfer.files);
+    }
+  };
+
   if (!user) {
     return null; // Redirection en cours
   }
@@ -57,12 +536,34 @@ export default function AppPageSimple() {
           <div className="flex justify-between items-center mb-8">
             <div>
               <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                Mon espace Redac
+                Dossiers patients
               </h1>
               <p className="text-gray-600">
                 Connecté en tant que <span className="font-medium">{user.email}</span>
               </p>
             </div>
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setShowUploadModal(true)}
+                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors"
+              >
+                <Upload className="h-4 w-4" />
+                Bilans de référence
+              </button>
+              <button
+                onClick={() => router.push("/app/archives")}
+                className="flex items-center gap-2 bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition-colors"
+              >
+                <Archive className="h-4 w-4" />
+                Archives
+              </button>
+              <button
+                onClick={() => setShowModal(true)}
+                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors"
+              >
+                <Plus className="h-4 w-4" />
+                Nouveau dossier
+              </button>
             <button
               onClick={handleSignOut}
               disabled={signingOut}
@@ -82,23 +583,464 @@ export default function AppPageSimple() {
               )}
             </button>
           </div>
+          </div>
 
-          {/* Contenu principal */}
-          <div className="bg-white shadow rounded-lg p-6">
+          {/* Message de succès */}
+          {successMessage && (
+            <div className="mb-6 bg-green-50 border border-green-200 rounded-md p-4">
+              <p className="text-green-800">{successMessage}</p>
+            </div>
+          )}
+
+          {/* Liste des patients */}
+          <div className="bg-white shadow rounded-lg">
+            {patients.length === 0 ? (
+              <div className="p-8 text-center">
+                <UserIcon className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">
+                  Aucun dossier pour le moment
+                </h3>
+                <p className="text-gray-500 mb-4">
+                  Commencez par créer votre premier dossier patient.
+                </p>
+                <button
+                  onClick={() => setShowModal(true)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors"
+                >
+                  Créer un dossier
+                </button>
+              </div>
+            ) : (
+              <div className="p-6">
+                <h2 className="text-lg font-semibold text-gray-900 mb-4">
+                  Dossiers patients ({patients.length})
+                </h2>
+                <div className="space-y-3">
+                  {patients.map((patient) => (
+                    <div key={patient.id} className="border rounded-lg p-4 hover:shadow-md transition-shadow bg-white">
+                      <div className="flex items-center justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-4">
+                            <div className="flex-shrink-0">
+                              <div className="h-10 w-10 bg-blue-100 rounded-full flex items-center justify-center">
+                                <UserIcon className="h-5 w-5 text-blue-600" />
+                              </div>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <h3 className="font-semibold text-gray-900 text-lg">
+                                {patient.prenom} {patient.nom}
+                              </h3>
+                              <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                                <div className="flex items-center gap-1">
+                                  <Calendar className="h-4 w-4" />
+                                  Né(e) le {new Date(patient.date_naissance).toLocaleDateString('fr-FR')}
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <Clock className="h-4 w-4" />
+                                  Créé le {new Date(patient.created_at).toLocaleDateString('fr-FR')}
+                                </div>
+                              </div>
+                              <p className="text-sm text-blue-600 font-medium mt-1">
+                                Âge : {calculateAge(patient.date_naissance)}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 ml-4">
+                          <button
+                            onClick={() => handleViewPatient(patient.id)}
+                            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors text-sm font-medium"
+                          >
+                            Ouvrir
+                          </button>
+                          
+                          {/* Menu trois points */}
+                          <div className="relative menu-container">
+                            <button
+                              onClick={() => setOpenMenuId(openMenuId === patient.id ? null : patient.id)}
+                              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                            >
+                              <MoreVertical className="h-4 w-4 text-gray-500" />
+                            </button>
+                            
+                            {/* Menu déroulant */}
+                            {openMenuId === patient.id && (
+                              <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-md shadow-lg z-10">
+                                <button
+                                  onClick={() => handleEditPatient(patient)}
+                                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                >
+                                  <Edit className="h-4 w-4" />
+                                  Modifier
+                                </button>
+                                <button
+                                  onClick={() => handleArchivePatient(patient)}
+                                  className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                >
+                                  <Archive className="h-4 w-4" />
+                                  Archiver
+                                </button>
+                                <button
+                                  onClick={() => setShowDeleteConfirm(patient.id)}
+                                  className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  Supprimer
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+          </div>
+
+      {/* Modal de création de dossier */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-md w-full p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
-              Bienvenue dans votre espace Redac
+              Nouveau dossier patient
             </h2>
-            <p className="text-gray-600 mb-4">
-              Vous êtes maintenant connecté et pouvez accéder à toutes les fonctionnalités.
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Nom *
+                </label>
+                <input
+                  {...form.register("nom")}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Nom de famille"
+                />
+                {form.formState.errors.nom && (
+                  <p className="text-red-600 text-sm mt-1">
+                    {form.formState.errors.nom.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Prénom *
+                </label>
+                <input
+                  {...form.register("prenom")}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Prénom"
+                />
+                {form.formState.errors.prenom && (
+                  <p className="text-red-600 text-sm mt-1">
+                    {form.formState.errors.prenom.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Date de naissance *
+                </label>
+                <input
+                  type="date"
+                  {...form.register("date_naissance")}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {form.formState.errors.date_naissance && (
+                  <p className="text-red-600 text-sm mt-1">
+                    {form.formState.errors.date_naissance.message}
+                  </p>
+                )}
+                {form.watch("date_naissance") && (
+                  <p className="text-sm text-gray-600 mt-1">
+                    Âge : {calculateAge(form.watch("date_naissance"))} ans
+                  </p>
+                )}
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+                  disabled={creatingPatient}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingPatient}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {creatingPatient ? (
+                    <>
+                      <Loader2 className="animate-spin h-4 w-4" />
+                      Création en cours...
+                    </>
+                  ) : (
+                    "Créer le dossier"
+                  )}
+                </button>
+            </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmation de suppression */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-md w-full p-6">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">
+              Confirmer la suppression
+            </h2>
+            <p className="text-gray-600 mb-6">
+              Êtes-vous sûr de vouloir supprimer ce dossier patient ? Cette action est irréversible.
             </p>
-            <div className="bg-blue-50 border border-blue-200 rounded-md p-4">
-              <p className="text-blue-800">
-                ✅ Authentification réussie !
-              </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowDeleteConfirm(null)}
+                className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+                disabled={deletingPatient}
+              >
+                Annuler
+              </button>
+              <button
+                onClick={() => handleDeletePatient(showDeleteConfirm)}
+                disabled={deletingPatient}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {deletingPatient ? (
+                  <>
+                    <Loader2 className="animate-spin h-4 w-4" />
+                    Suppression...
+                  </>
+                ) : (
+                  "Supprimer"
+                )}
+              </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal de confirmation d'archivage */}
+      {showArchiveConfirm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-md w-full p-6">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">
+              Confirmer l'archivage
+            </h2>
+            <p className="text-gray-600 mb-6">
+              Êtes-vous sûr de vouloir archiver le dossier de <strong>{showArchiveConfirm.prenom} {showArchiveConfirm.nom}</strong> ? 
+              Le dossier sera déplacé vers les archives et ne sera plus visible dans la liste principale.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowArchiveConfirm(null)}
+                className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={confirmArchivePatient}
+                className="flex-1 bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition-colors flex items-center justify-center gap-2"
+              >
+                <Archive className="h-4 w-4" />
+                Archiver
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal d'édition */}
+      {editingPatient && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-md w-full p-6">
+            <h2 className="text-xl font-semibold text-gray-900 mb-4">
+              Modifier le dossier
+            </h2>
+            <form onSubmit={editForm.handleSubmit(onEditSubmit)} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Nom *
+                </label>
+                <input
+                  {...editForm.register("nom")}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Nom de famille"
+                />
+                {editForm.formState.errors.nom && (
+                  <p className="text-red-600 text-sm mt-1">
+                    {editForm.formState.errors.nom.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Prénom *
+                </label>
+                <input
+                  {...editForm.register("prenom")}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Prénom"
+                />
+                {editForm.formState.errors.prenom && (
+                  <p className="text-red-600 text-sm mt-1">
+                    {editForm.formState.errors.prenom.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Date de naissance *
+                </label>
+                <input
+                  type="date"
+                  {...editForm.register("date_naissance")}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {editForm.formState.errors.date_naissance && (
+                  <p className="text-red-600 text-sm mt-1">
+                    {editForm.formState.errors.date_naissance.message}
+                  </p>
+                )}
+                {editForm.watch("date_naissance") && (
+                  <p className="text-sm text-gray-600 mt-1">
+                    Âge : {calculateAge(editForm.watch("date_naissance"))}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setEditingPatient(null)}
+                  className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+                  disabled={updatingPatient}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingPatient}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {updatingPatient ? (
+                    <>
+                      <Loader2 className="animate-spin h-4 w-4" />
+                      Mise à jour...
+                    </>
+                  ) : (
+                    "Mettre à jour"
+                  )}
+                </button>
+              </div>
+            </form>
+        </div>
       </div>
+      )}
+
+      {/* Modal d'upload de bilans de référence */}
+      {showUploadModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-xl font-semibold text-gray-900">
+                  Bilans de référence
+                </h2>
+                <button
+                  onClick={() => setShowUploadModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-6 w-6" />
+                </button>
+              </div>
+              
+              <p className="text-gray-600 mb-6">
+                Déposez vos anciens bilans pour que l'IA s'en inspire uniquement pour le style d'écriture. 
+                Maximum 10 fichiers PDF (10MB chacun).
+              </p>
+
+              {/* Zone de drag & drop */}
+              <div
+                className={`border-2 border-dashed rounded-lg p-8 text-center mb-6 ${
+                  dragActive 
+                    ? 'border-blue-500 bg-blue-50' 
+                    : 'border-gray-300 hover:border-gray-400'
+                }`}
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+              >
+                <Upload className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                <p className="text-gray-600 mb-2">
+                  Glissez-déposez vos fichiers PDF ici
+                </p>
+                <p className="text-sm text-gray-500 mb-4">
+                  ou
+                </p>
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf"
+                  onChange={(e) => e.target.files && handleFileUpload(e.target.files)}
+                  className="hidden"
+                  id="file-upload"
+                  disabled={uploading}
+                />
+                <label
+                  htmlFor="file-upload"
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md cursor-pointer inline-block"
+                >
+                  {uploading ? 'Upload en cours...' : 'Sélectionner des fichiers'}
+                </label>
+              </div>
+
+              {/* Liste des fichiers */}
+              {referenceFiles.length > 0 && (
+                <div className="border-t pt-6">
+                  <h3 className="text-lg font-medium text-gray-900 mb-4">
+                    Fichiers de référence ({referenceFiles.length}/10)
+                  </h3>
+                  <div className="space-y-3">
+                    {referenceFiles.map((file) => (
+                      <div key={file.id} className="flex items-center justify-between bg-gray-50 p-3 rounded-lg">
+                        <div className="flex items-center gap-3">
+                          <FileText className="h-5 w-5 text-red-600" />
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{file.file_name}</p>
+                            <p className="text-xs text-gray-500">
+                              {(file.file_size / 1024 / 1024).toFixed(1)} MB • 
+                              {new Date(file.uploaded_at).toLocaleDateString('fr-FR')}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => deleteReferenceFile(file.id, file.file_path)}
+                          className="text-red-600 hover:text-red-800 p-1"
+                          title="Supprimer"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

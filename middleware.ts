@@ -42,19 +42,18 @@ export async function middleware(request: NextRequest) {
   }
 
   // Si l'utilisateur est connecté et essaie d'accéder à /auth (sauf reset)
-  // Désactivé temporairement pour laisser le client gérer la redirection
-  // if (user && isAuthRoute && !request.nextUrl.pathname.startsWith('/auth/reset')) {
-  //   const url = request.nextUrl.clone()
-  //   url.pathname = '/app'
-  //   return NextResponse.redirect(url)
-  // }
+  if (user && isAuthRoute && !request.nextUrl.pathname.startsWith('/auth/reset')) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/app'
+    return NextResponse.redirect(url)
+  }
 
   return supabaseResponse
 }
 
 export const config = {
   matcher: [
-    // Désactivé temporairement pour éliminer les conflits
+    // Désactivé temporairement pour éviter les boucles
     // '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

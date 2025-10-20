@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,7 +18,7 @@ const confirmSchema = z.object({
 
 type ConfirmForm = z.infer<typeof confirmSchema>;
 
-export default function ConfirmResetPage() {
+function ConfirmResetForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -221,5 +221,17 @@ export default function ConfirmResetPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function ConfirmResetPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    }>
+      <ConfirmResetForm />
+    </Suspense>
   );
 }
