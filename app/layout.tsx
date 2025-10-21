@@ -14,12 +14,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Redac - Rédaction de bilans assistée par l'IA",
-  description: "Rédaction de bilans assistée par l'intelligence artificielle",
-  keywords: ["rédaction", "bilans", "IA", "intelligence artificielle", "psychologie", "évaluation"],
-  authors: [{ name: "Redac" }],
-  creator: "Redac",
-  publisher: "Redac",
+  title: "Redakïa - Rédaction de bilans psychologiques assistée par l'IA",
+  description: "Redakïa révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
+  keywords: ["Redakïa", "rédaction", "bilans psychologiques", "WISC-V", "IA", "intelligence artificielle", "psychologie", "évaluation cognitive"],
+  authors: [{ name: "Redakïa" }],
+  creator: "Redakïa",
+  publisher: "Redakïa",
   robots: {
     index: true,
     follow: true,
@@ -34,15 +34,18 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "fr_FR",
-    url: "https://redac-mb92vx0qd-alexandre-terrasses-projects.vercel.app",
-    title: "Redac - Rédaction de bilans assistée par l'IA",
-    description: "Rédaction de bilans assistée par l'intelligence artificielle",
-    siteName: "Redac",
+    url: "https://redakia.com",
+    title: "Redakïa - Rédaction de bilans psychologiques assistée par l'IA",
+    description: "Redakïa révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
+    siteName: "Redakïa",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Redac - Rédaction de bilans assistée par l'IA",
-    description: "Rédaction de bilans assistée par l'intelligence artificielle",
+    title: "Redakïa - Rédaction de bilans psychologiques assistée par l'IA",
+    description: "Redakïa révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
+  },
+  icons: {
+    icon: "/favicon-redakia.svg",
   },
 };
 

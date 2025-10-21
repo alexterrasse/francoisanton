@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     
     // Récupérer les bilans de référence de l'utilisateur
     const supabase = await createClient();
-    let { data: bilansReference, error: bilansError } = await supabase
+           const { data: bilansReference, error: bilansError } = await supabase
       .from('bilans_reference')
       .select('file_name, description, uploaded_at, file_path, content')
       .eq('user_id', userId)
@@ -41,23 +41,25 @@ export async function POST(request: NextRequest) {
     
     console.log('Bilans de référence trouvés:', bilansReference);
     
-    // Test : Si aucun bilans trouvés, créer des bilans de test
-    if (!bilansReference || bilansReference.length === 0) {
-      console.log('Aucun bilans de référence trouvés - utilisation de bilans de test');
-      bilansReference = [
-        {
-          file_name: 'Bilan_test_1.pdf',
-          description: 'Bilan de référence pour test',
-          uploaded_at: new Date().toISOString(),
-          content: 'BILAN PSYCHOLOGIQUE DE TEST\n\nCe bilan de référence contient un style de rédaction spécifique avec des termes techniques et une structure particulière. Il utilise des formulations professionnelles et des recommandations adaptées.'
-        }
-      ];
-    }
+           // Test : Si aucun bilans trouvés, créer des bilans de test
+           let bilansReferenceToUse = bilansReference;
+           if (!bilansReferenceToUse || bilansReferenceToUse.length === 0) {
+             console.log('Aucun bilans de référence trouvés - utilisation de bilans de test');
+             bilansReferenceToUse = [
+               {
+                 file_name: 'Bilan_test_1.pdf',
+                 description: 'Bilan de référence pour test',
+                 uploaded_at: new Date().toISOString(),
+                 file_path: null,
+                 content: 'BILAN PSYCHOLOGIQUE DE TEST\n\nCe bilan de référence contient un style de rédaction spécifique avec des termes techniques et une structure particulière. Il utilise des formulations professionnelles et des recommandations adaptées.'
+               }
+             ];
+           }
     
-    // Si pas de contenu stocké, essayer d'extraire depuis les PDFs
-    let bilansAvecContenu = [];
-    if (bilansReference && bilansReference.length > 0) {
-      for (const bilan of bilansReference) {
+           // Si pas de contenu stocké, essayer d'extraire depuis les PDFs
+           const bilansAvecContenu = [];
+    if (bilansReferenceToUse && bilansReferenceToUse.length > 0) {
+      for (const bilan of bilansReferenceToUse) {
         let content = bilan.content;
         
         // Si pas de contenu stocké, utiliser un placeholder pour l'instant

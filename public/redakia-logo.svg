@@ -1,0 +1,20 @@
+<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <!-- Pièce de puzzle (base) -->
+  <rect x="40" y="50" width="50" height="30" rx="5" fill="#D4AF37"/>
+  
+  <!-- Protrusion droite de la pièce de puzzle -->
+  <rect x="85" y="55" width="15" height="20" rx="7.5" fill="#D4AF37"/>
+  
+  <!-- Encoche gauche de la pièce de puzzle -->
+  <rect x="35" y="60" width="10" height="10" rx="5" fill="#1a1a1a"/>
+  
+  <!-- Plume/Feuille stylisée -->
+  <path d="M85 65 C90 60, 110 55, 125 65 C130 70, 135 75, 130 80 C120 75, 105 70, 95 68 C90 67, 87 66, 85 65 Z" fill="#D4AF37"/>
+  
+  <!-- Étoile (4 branches) -->
+  <path d="M70 35 L75 45 L85 45 L77 52 L80 62 L70 57 L60 62 L63 52 L55 45 L65 45 Z" fill="#D4AF37"/>
+  
+  <!-- Détails sur la plume -->
+  <path d="M95 68 L100 70 L105 72" stroke="#B8941F" stroke-width="1" fill="none"/>
+  <path d="M90 66 L95 68 L100 70" stroke="#B8941F" stroke-width="1" fill="none"/>
+</svg>

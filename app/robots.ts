@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: '/',
       disallow: ['/app/*', '/api/*'],
     },
-    sitemap: 'https://redac-mb92vx0qd-alexandre-terrasses-projects.vercel.app/sitemap.xml',
+    sitemap: 'https://redakia.com/sitemap.xml',
   }
 }
