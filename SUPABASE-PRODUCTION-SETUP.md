@@ -74,3 +74,4 @@ Activez les logs dans Supabase pour surveiller :
 3. Testez la réinitialisation de mot de passe
 4. Vérifiez que les données sont bien sécurisées par RLS
 
+

@@ -75,13 +75,13 @@ export default function AuthPage() {
         return;
       }
 
-             if (data.user) {
-               setSuccess("Compte créé ! Vérifiez votre email.");
-               setLoading(false);
-               
-               // Redirection immédiate avec replace pour éviter le retour
-               window.location.replace("/app");
-             }
+      if (data.user) {
+        setSuccess("Compte créé ! Vérifiez votre email.");
+        setLoading(false);
+        
+        // Redirection immédiate avec replace pour éviter le retour
+        window.location.replace("/app");
+      }
     } catch (err) {
       setError("Une erreur s'est produite");
       setLoading(false);

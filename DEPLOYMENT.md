@@ -76,3 +76,4 @@ railway deploy
 
 Votre application Next.js est déjà responsive grâce à Tailwind CSS.
 
+

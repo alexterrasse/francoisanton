@@ -71,6 +71,11 @@ export default function WISCProtocolPage() {
   const [saving, setSaving] = useState(false);
   const [bilanGenerated, setBilanGenerated] = useState<string | null>(null);
   const [editingBilan, setEditingBilan] = useState(false);
+  const [autoSaving, setAutoSaving] = useState(false);
+  const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const [wiscData, setWiscData] = useState<WISCData>({
     // ICV
     icv_score: 0,
@@ -124,6 +129,42 @@ export default function WISCProtocolPage() {
     loadPatient();
   }, [patientId]);
 
+  // Charger le brouillon quand le patient et l'utilisateur sont chargés
+  useEffect(() => {
+    if (patient && user) {
+      loadDraft();
+    }
+  }, [patient, user]);
+
+  // Détecter quand l'utilisateur essaie de quitter la page (version simplifiée)
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [hasUnsavedChanges]);
+
+  // Sauvegarde automatique avec debounce (2 secondes après le dernier changement)
+  // Temporairement désactivé pour déboguer
+  // useEffect(() => {
+  //   if (!patient || !user) return;
+    
+  //   const timeoutId = setTimeout(() => {
+  //     saveDraft();
+  //   }, 2000);
+
+  //   return () => clearTimeout(timeoutId);
+  // }, [wiscData, patient, user]);
+
   const loadPatient = async () => {
     try {
       const { data: { user: currentUser } } = await supabase.auth.getUser();
@@ -162,9 +203,147 @@ export default function WISCProtocolPage() {
       ...prev,
       [field]: value
     }));
+    setHasUnsavedChanges(true);
+  };
+
+  // Sauvegarde automatique des brouillons
+  const saveDraft = async () => {
+    if (!user || !patient) {
+      console.log('Sauvegarde annulée - user ou patient manquant:', { user: !!user, patient: !!patient });
+      return;
+    }
+    
+    console.log('Tentative de sauvegarde:', {
+      patient_id: patient.id,
+      user_id: user.id,
+      protocol_type: 'wisc'
+    });
+    
+    setAutoSaving(true);
+    
+    // Sauvegarde dans localStorage en premier (toujours fonctionne)
+    const draftKey = `wisc_draft_${patient.id}_${user.id}`;
+    localStorage.setItem(draftKey, JSON.stringify({
+      data: wiscData,
+      timestamp: new Date().toISOString()
+    }));
+    console.log('Sauvegardé dans localStorage');
+    
+    try {
+      // Essayer Supabase aussi
+      const { error } = await supabase
+        .from('protocol_drafts')
+        .upsert({
+          patient_id: patient.id,
+          user_id: user.id,
+          protocol_type: 'wisc',
+          data: wiscData,
+          updated_at: new Date().toISOString()
+        });
+
+      if (error) {
+        console.error('Erreur Supabase (mais localStorage OK):', error);
+      } else {
+        console.log('Sauvegardé dans Supabase aussi');
+      }
+    } catch (err) {
+      console.error('Erreur Supabase (mais localStorage OK):', err);
+    }
+    
+    setLastSaved(new Date());
+    setHasUnsavedChanges(false);
+    setAutoSaving(false);
+  };
+
+  // Fonction pour gérer les actions avec confirmation
+  const handleActionWithConfirmation = (action: () => void) => {
+    if (hasUnsavedChanges) {
+      setPendingAction(() => action);
+      setShowSaveModal(true);
+    } else {
+      action();
+    }
+  };
+
+  // Gérer les réponses du modal
+  const handleSaveAndContinue = async () => {
+    await saveDraft();
+    setShowSaveModal(false);
+    if (pendingAction) {
+      pendingAction();
+      setPendingAction(null);
+    }
+  };
+
+  const handleDiscardAndContinue = () => {
+    setShowSaveModal(false);
+    if (pendingAction) {
+      pendingAction();
+      setPendingAction(null);
+    }
+  };
+
+  const handleCancel = () => {
+    setShowSaveModal(false);
+    setPendingAction(null);
+  };
+
+  // Charger un brouillon existant
+  const loadDraft = async () => {
+    if (!user || !patient) return;
+    
+    console.log('Tentative de chargement du brouillon...');
+    
+    // D'abord essayer localStorage (toujours fonctionne)
+    const draftKey = `wisc_draft_${patient.id}_${user.id}`;
+    const localDraft = localStorage.getItem(draftKey);
+    
+    if (localDraft) {
+      try {
+        const parsed = JSON.parse(localDraft);
+        setWiscData(parsed.data);
+        setLastSaved(new Date(parsed.timestamp));
+        console.log('Brouillon chargé depuis localStorage:', parsed.timestamp);
+        return; // Pas besoin d'essayer Supabase
+      } catch (err) {
+        console.log('Erreur parsing localStorage:', err);
+      }
+    }
+    
+    // Si pas de localStorage, essayer Supabase
+    try {
+      const { data, error } = await supabase
+        .from('protocol_drafts')
+        .select('data, updated_at')
+        .eq('patient_id', patient.id)
+        .eq('user_id', user.id)
+        .eq('protocol_type', 'wisc');
+
+      console.log('Résultat du chargement Supabase:', { data, error });
+
+      if (data && data.length > 0 && !error) {
+        setWiscData(data[0].data);
+        setLastSaved(new Date(data[0].updated_at));
+        console.log('Brouillon chargé depuis Supabase:', data[0].updated_at);
+      } else {
+        console.log('Aucun brouillon trouvé');
+      }
+    } catch (err) {
+      console.log('Erreur lors du chargement Supabase:', err);
+    }
   };
 
   const handleSave = async () => {
+    console.log('handleSave appelé');
+    console.log('Patient:', patient);
+    console.log('User:', user);
+    console.log('WiscData:', wiscData);
+    
+    if (!patient || !user) {
+      alert('Erreur: Patient ou utilisateur non trouvé');
+      return;
+    }
+    
     setSaving(true);
     try {
       // Envoyer les données à l'API pour générer le bilan
@@ -181,12 +360,25 @@ export default function WISCProtocolPage() {
       });
 
       const result = await response.json();
+      console.log('Réponse complète de l\'API:', result);
       
       if (result.success) {
         console.log('Bilan généré avec succès:', result);
         console.log('Bilan reçu:', result.bilan);
-        setBilanGenerated(result.bilan);
-        // Plus d'alerte moche du navigateur !
+        console.log('Toutes les clés de result:', Object.keys(result));
+        
+        // Essayer différentes clés possibles
+        const bilan = result.bilan || result.data || result.content || result.text || result.message;
+        console.log('Bilan trouvé:', bilan);
+        
+        if (bilan) {
+          // S'assurer que c'est une chaîne
+          const bilanString = typeof bilan === 'string' ? bilan : JSON.stringify(bilan);
+          setBilanGenerated(bilanString);
+        } else {
+          console.error('Aucun bilan trouvé dans la réponse');
+          alert('Erreur: Aucun bilan généré');
+        }
       } else {
         console.log('Erreur dans la réponse:', result);
         alert('Erreur lors de la génération du bilan');
@@ -252,11 +444,12 @@ export default function WISCProtocolPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-6">
               <button
-                onClick={() => router.back()}
+                onClick={() => handleActionWithConfirmation(() => router.back())}
                 className="flex items-center space-x-2 text-gray-600 hover:text-gray-900 transition-colors p-2 hover:bg-gray-100 rounded-lg"
               >
                 <ArrowLeft className="h-5 w-5" />
                 <span className="font-medium">Retour</span>
+                {hasUnsavedChanges && <span className="text-orange-500 text-xs">●</span>}
               </button>
               <div>
                 <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
@@ -275,6 +468,35 @@ export default function WISCProtocolPage() {
                   </div>
                 </div>
               </div>
+            </div>
+            
+            {/* Indicateur de sauvegarde automatique */}
+            <div className="flex items-center space-x-2 text-sm">
+              {autoSaving ? (
+                <div className="flex items-center space-x-2 text-blue-600">
+                  <div className="animate-spin h-4 w-4 border-2 border-blue-600 border-t-transparent rounded-full"></div>
+                  <span>Sauvegarde...</span>
+                </div>
+              ) : lastSaved ? (
+                <div className="flex items-center space-x-2 text-green-600">
+                  <div className="h-2 w-2 bg-green-500 rounded-full"></div>
+                  <span>Dernière sauvegarde: {lastSaved.toLocaleTimeString()}</span>
+                </div>
+              ) : hasUnsavedChanges ? (
+                <div className="flex items-center space-x-2 text-orange-600">
+                  <div className="h-2 w-2 bg-orange-500 rounded-full animate-pulse"></div>
+                  <span>Modifications non sauvegardées</span>
+                </div>
+              ) : null}
+              
+              {/* Bouton de sauvegarde */}
+              <button
+                onClick={saveDraft}
+                className="px-4 py-2 bg-blue-500 text-white text-sm rounded hover:bg-blue-600 flex items-center space-x-2"
+              >
+                <Save className="h-4 w-4" />
+                <span>Sauvegarder</span>
+              </button>
             </div>
           </div>
         </div>
@@ -899,6 +1121,55 @@ export default function WISCProtocolPage() {
 
         </div>
       </div>
+
+      {/* Modal de confirmation de sauvegarde */}
+      {showSaveModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div className="p-6">
+              <div className="flex items-center mb-4">
+                <div className="flex-shrink-0">
+                  <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center">
+                    <span className="text-orange-600 text-lg">⚠️</span>
+                  </div>
+                </div>
+                <div className="ml-3">
+                  <h3 className="text-lg font-medium text-gray-900">
+                    Modifications non sauvegardées
+                  </h3>
+                </div>
+              </div>
+              
+              <div className="mb-6">
+                <p className="text-sm text-gray-600">
+                  Vous avez des modifications non sauvegardées. Que souhaitez-vous faire ?
+                </p>
+              </div>
+              
+              <div className="flex space-x-3">
+                <button
+                  onClick={handleSaveAndContinue}
+                  className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
+                >
+                  Sauvegarder et continuer
+                </button>
+                <button
+                  onClick={handleDiscardAndContinue}
+                  className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm font-medium hover:bg-gray-400 transition-colors"
+                >
+                  Ignorer et continuer
+                </button>
+                <button
+                  onClick={handleCancel}
+                  className="flex-1 bg-gray-100 text-gray-600 px-4 py-2 rounded-md text-sm font-medium hover:bg-gray-200 transition-colors"
+                >
+                  Annuler
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -237,3 +237,4 @@ const nextConfig: NextConfig = {
 **Version Supabase** : 2.39.0  
 **Plateforme** : Vercel
 
+
