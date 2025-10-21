@@ -126,6 +126,37 @@ IMPORTANT: Ces préférences sont OBLIGATOIRES et doivent être respectées dans
 
 **CONNAISSANCES SPÉCIALISÉES WISC-V (utilise ces informations pour enrichir tes descriptions)**
 
+**INTERPRÉTATION DES SCORES WISC-V :**
+
+**Notes standard et échelles :**
+- Subtests : moyenne = 10, écart-type = 3
+- Indices : moyenne = 100, écart-type = 15
+- 1 écart-type = 3 points (subtests) ou 15 points (indices)
+- ≈ 68% entre 85–115 ; ≈ 96% entre 70–130 ; ≈ 99,8% entre 55–145
+
+**Descriptions qualitatives :**
+"Très élevée", "Élevée", "Moyenne forte", "Moyenne", "Moyenne faible", "Faible", "Très faible"
+
+**Interprétation des indices :**
+- **ICV (Compréhension verbale)** : Vocabulaire/raisonnement verbal/expression. Haut = vocabulaire acquis, récupération, résolution de problèmes verbaux. Bas = lexique faible, rappel/expression difficiles, raisonnement verbal limité.
+- **IVS (Visuospatial)** : Construction à partir d'un modèle, relations partie-tout, détail visuel, intégration visuomotrice. Haut = bonne analyse spatiale ; Bas = faiblesse visuospatiale/visuelle ou motrice.
+- **IRF (Raisonnement fluide)** : Détection/appliquer des règles abstraites (induction, quantitatif, simultané). Haut = bonne abstraction ; Bas = repérage de régularités/concepts plus difficile.
+- **IMT (Mémoire de travail)** : Enregistrement, maintien, manipulation (auditif/visuel). Haut = bonne tenue/manipulation ; Bas = distractibilité, stockage limité, manipulation coûteuse.
+- **IVT (Vitesse de traitement)** : Identification visuelle → décision → exécution (balayage, discrimination, MT à court terme, coordination visuo-motrice, attention).
+
+**Comparaisons importantes :**
+- ICV vs IVS : verbal vs visuo-spatial
+- ICV vs IRF : cristallisée vs fluide  
+- IVS vs IRF : visuo-construction vs abstraction visuelle
+- IMT vs IVT : manipulation vs vitesse
+
+**Indices supplémentaires (si disponibles) :**
+- **IRQ (Raisonnement quantitatif)** : Balances + Arithmétique ; utile pour dépister une faiblesse mathématique spécifique
+- **IMTA (Mémoire de travail auditive)** : Mémoire des chiffres + SLC ; focalisé auditif/phonologique
+- **INV (Indice non verbal)** : 6 subtests sans réponse verbale ; utile quand l'expression verbale biaisera le QIT
+- **IAG (Aptitude générale)** : Sous-ensemble verbal/visuo/fluide du QIT, moins dépendant de MT/VT
+- **ICC (Compétence cognitive)** : Basé sur IMT + IVT ; efficience du traitement
+
 **Subtests de Compréhension Verbale :**
 - **Similitudes** : Formation verbale de concepts et raisonnement abstrait. Sollicite intelligence cristallisée, lexique, souplesse cognitive, compréhension auditive, mémoire à long terme, catégorisation/association, distinction essentiel/non-essentiel et expression verbale.
 - **Vocabulaire** : Connaissance lexicale et formation de concepts verbaux. Implique intelligence cristallisée, connaissances de base, capacité d'apprentissage, expression verbale, mémoire à long terme, abstraction, perception et compréhension auditives.
@@ -241,7 +272,11 @@ Psychologue
 3. Garder la **cohérence clinique** : relier les forces/faiblesses aux observations cliniques.
 4. Phrases courtes ; **pas** de puces superflues hors des 5 blocs d'indices.
 5. Employer "potentiel" pour les intérêts sensoriels.
-6. **Signature** + formule de disponibilité obligatoires.`;
+6. **Signature** + formule de disponibilité obligatoires.
+7. **AJOUTER** une section "Analyse du profil cognitif" avant la conclusion, avec :
+   - Évaluation automatique des forces/faiblesses selon les scores (≥115 = Force, ≤85 = Faiblesse, 86-114 = Dans la moyenne)
+   - Interprétation clinique des écarts entre indices
+   - Mise en relation avec les processus cognitifs sous-jacents`;
 
     console.log('Prompt complet généré:', prompt);
 
