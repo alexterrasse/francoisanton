@@ -528,69 +528,51 @@ export default function DashboardPage() {
     return null; // Redirection en cours
   }
 
-  return (
-    <main className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-        <div className="px-4 py-6 sm:px-0">
-          {/* En-tête */}
-          <div className="flex justify-between items-center mb-8">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                Dossiers patients
-              </h1>
-              <p className="text-gray-600">
-                Connecté en tant que <span className="font-medium">{user.email}</span>
-              </p>
-            </div>
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setShowUploadModal(true)}
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors"
-              >
-                <Upload className="h-4 w-4" />
-                Bilans de référence
-              </button>
-              <button
-                onClick={() => router.push("/app/archives")}
-                className="flex items-center gap-2 bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition-colors"
-              >
-                <Archive className="h-4 w-4" />
-                Archives
-              </button>
-              <button
-                onClick={() => setShowModal(true)}
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors"
-              >
-                <Plus className="h-4 w-4" />
-                Nouveau dossier
-              </button>
-            <button
-              onClick={handleSignOut}
-              disabled={signingOut}
-              className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label="Se déconnecter"
-            >
-              {signingOut ? (
-                <>
-                  <Loader2 className="animate-spin h-4 w-4" />
-                  Déconnexion...
-                </>
-              ) : (
-                <>
-                  <LogOut className="h-4 w-4" />
-                  Se déconnecter
-                </>
-              )}
-            </button>
-          </div>
+         return (
+           <main className="min-h-screen bg-redakia-bg-primary">
+             <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+               {/* En-tête professionnel */}
+               <div className="flex justify-between items-center mb-10">
+                 <div className="space-y-2">
+                   <h1 className="text-3xl font-bold text-redakia-text-primary">
+                     Dossiers patients
+                   </h1>
+                   <div className="text-redakia-text-secondary flex items-center">
+                     <div className="w-2 h-2 bg-redakia-success rounded-full mr-2"></div>
+                     Connecté en tant que <span className="font-medium text-redakia-primary ml-1">{user.email}</span>
+                   </div>
+                 </div>
+                 <div className="flex items-center gap-3">
+                   <button
+                     onClick={() => setShowUploadModal(true)}
+                     className="redakia-button-secondary"
+                   >
+                     <Upload className="h-4 w-4 mr-2" />
+                     Bilans de référence
+                   </button>
+                   <button
+                     onClick={() => router.push("/app/archives")}
+                     className="redakia-button-secondary"
+                   >
+                     <Archive className="h-4 w-4 mr-2" />
+                     Archives
+                   </button>
+                   <button
+                     onClick={() => setShowModal(true)}
+                     className="redakia-button-primary"
+                   >
+                     <Plus className="h-4 w-4 mr-2" />
+                     Nouveau dossier
+                   </button>
+                 </div>
           </div>
 
-          {/* Message de succès */}
-          {successMessage && (
-            <div className="mb-6 bg-green-50 border border-green-200 rounded-md p-4">
-              <p className="text-green-800">{successMessage}</p>
-            </div>
-          )}
+               {/* Message de succès */}
+               {successMessage && (
+                 <div className="mb-6 bg-redakia-success-light border border-redakia-success rounded-xl p-4">
+                   <p className="text-redakia-success font-medium">{successMessage}</p>
+                 </div>
+               )}
 
           {/* Liste des patients */}
           <div className="bg-white shadow rounded-lg">
@@ -617,20 +599,20 @@ export default function DashboardPage() {
                 </h2>
                 <div className="space-y-3">
                   {patients.map((patient) => (
-                    <div key={patient.id} className="border rounded-lg p-4 hover:shadow-md transition-shadow bg-white">
+                    <div key={patient.id} className="border border-redakia-gray-200 rounded-xl p-4 hover:shadow-sm transition-shadow bg-redakia-bg-secondary">
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
                           <div className="flex items-center gap-4">
                             <div className="flex-shrink-0">
-                              <div className="h-10 w-10 bg-blue-100 rounded-full flex items-center justify-center">
-                                <UserIcon className="h-5 w-5 text-blue-600" />
+                              <div className="h-10 w-10 bg-redakia-primary/10 rounded-lg flex items-center justify-center">
+                                <UserIcon className="h-5 w-5 text-redakia-primary" />
                               </div>
                             </div>
                             <div className="flex-1 min-w-0">
-                              <h3 className="font-semibold text-gray-900 text-lg">
+                              <h3 className="font-semibold text-redakia-text-primary text-lg">
                                 {patient.prenom} {patient.nom}
                               </h3>
-                              <div className="flex items-center gap-4 text-sm text-gray-500 mt-1">
+                              <div className="flex items-center gap-4 text-sm text-redakia-text-secondary mt-1">
                                 <div className="flex items-center gap-1">
                                   <Calendar className="h-4 w-4" />
                                   Né(e) le {new Date(patient.date_naissance).toLocaleDateString('fr-FR')}
@@ -640,7 +622,7 @@ export default function DashboardPage() {
                                   Créé le {new Date(patient.created_at).toLocaleDateString('fr-FR')}
                                 </div>
                               </div>
-                              <p className="text-sm text-blue-600 font-medium mt-1">
+                              <p className="text-sm text-redakia-primary font-medium mt-1">
                                 Âge : {calculateAge(patient.date_naissance)}
                               </p>
                             </div>
@@ -649,7 +631,7 @@ export default function DashboardPage() {
                         <div className="flex items-center gap-3 ml-4">
                           <button
                             onClick={() => handleViewPatient(patient.id)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors text-sm font-medium"
+                            className="redakia-button-primary text-sm"
                           >
                             Ouvrir
                           </button>
@@ -699,7 +681,6 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
-          </div>
 
       {/* Modal de création de dossier */}
       {showModal && (

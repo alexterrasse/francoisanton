@@ -14,12 +14,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Redakïa - Rédaction de bilans psychologiques assistée par l'IA",
-  description: "Redakïa révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
-  keywords: ["Redakïa", "rédaction", "bilans psychologiques", "WISC-V", "IA", "intelligence artificielle", "psychologie", "évaluation cognitive"],
-  authors: [{ name: "Redakïa" }],
-  creator: "Redakïa",
-  publisher: "Redakïa",
+  title: "Redakia - Rédaction de bilans psychologiques assistée par l'IA",
+  description: "Redakia révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
+  keywords: ["Redakia", "rédaction", "bilans psychologiques", "WISC-V", "IA", "intelligence artificielle", "psychologie", "évaluation cognitive"],
+  authors: [{ name: "Redakia" }],
+  creator: "Redakia",
+  publisher: "Redakia",
   robots: {
     index: true,
     follow: true,
@@ -35,14 +35,14 @@ export const metadata: Metadata = {
     type: "website",
     locale: "fr_FR",
     url: "https://redakia.com",
-    title: "Redakïa - Rédaction de bilans psychologiques assistée par l'IA",
-    description: "Redakïa révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
-    siteName: "Redakïa",
+    title: "Redakia - Rédaction de bilans psychologiques assistée par l'IA",
+    description: "Redakia révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
+    siteName: "Redakia",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Redakïa - Rédaction de bilans psychologiques assistée par l'IA",
-    description: "Redakïa révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
+    title: "Redakia - Rédaction de bilans psychologiques assistée par l'IA",
+    description: "Redakia révolutionne la rédaction de bilans psychologiques avec l'intelligence artificielle. Générez des rapports WISC-V professionnels en quelques minutes.",
   },
   icons: {
     icon: "/favicon-redakia.svg",
