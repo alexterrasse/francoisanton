@@ -22,6 +22,14 @@ interface WISCData {
   icv_vocabulaire_ns: number;
   icv_vocabulaire_obs: string;
   
+  // ICV - Subtests complémentaires
+  icv_comprehension_enabled: boolean;
+  icv_comprehension_ns: number;
+  icv_comprehension_obs: string;
+  icv_information_enabled: boolean;
+  icv_information_ns: number;
+  icv_information_obs: string;
+  
   // IVS
   ivs_score: number;
   ivs_analyse: string;
@@ -38,6 +46,11 @@ interface WISCData {
   irf_balances_ns: number;
   irf_balances_obs: string;
   
+  // IRF - Subtests complémentaires
+  irf_arithmetique_enabled: boolean;
+  irf_arithmetique_ns: number;
+  irf_arithmetique_obs: string;
+  
   // IMT
   imt_score: number;
   imt_analyse: string;
@@ -49,6 +62,11 @@ interface WISCData {
   imt_images_ns: number;
   imt_images_obs: string;
   
+  // IMT - Subtests complémentaires
+  imt_lettres_chiffres_enabled: boolean;
+  imt_lettres_chiffres_ns: number;
+  imt_lettres_chiffres_obs: string;
+  
   // IVT
   ivt_score: number;
   ivt_analyse: string;
@@ -56,6 +74,11 @@ interface WISCData {
   ivt_code_obs: string;
   ivt_symbole_ns: number;
   ivt_symbole_obs: string;
+  
+  // IVT - Subtests complémentaires
+  ivt_barrages_enabled: boolean;
+  ivt_barrages_ns: number;
+  ivt_barrages_obs: string;
   
   // Conclusion
   conclusion: string;
@@ -92,6 +115,14 @@ export default function WISCProtocolPage() {
     icv_vocabulaire_ns: 0,
     icv_vocabulaire_obs: '',
     
+    // ICV - Subtests complémentaires
+    icv_comprehension_enabled: false,
+    icv_comprehension_ns: 0,
+    icv_comprehension_obs: '',
+    icv_information_enabled: false,
+    icv_information_ns: 0,
+    icv_information_obs: '',
+    
     // IVS
     ivs_score: 0,
     ivs_analyse: '',
@@ -108,6 +139,11 @@ export default function WISCProtocolPage() {
     irf_balances_ns: 0,
     irf_balances_obs: '',
     
+    // IRF - Subtests complémentaires
+    irf_arithmetique_enabled: false,
+    irf_arithmetique_ns: 0,
+    irf_arithmetique_obs: '',
+    
     // IMT
     imt_score: 0,
     imt_analyse: '',
@@ -119,6 +155,11 @@ export default function WISCProtocolPage() {
     imt_images_ns: 0,
     imt_images_obs: '',
     
+    // IMT - Subtests complémentaires
+    imt_lettres_chiffres_enabled: false,
+    imt_lettres_chiffres_ns: 0,
+    imt_lettres_chiffres_obs: '',
+    
     // IVT
     ivt_score: 0,
     ivt_analyse: '',
@@ -126,6 +167,11 @@ export default function WISCProtocolPage() {
     ivt_code_obs: '',
     ivt_symbole_ns: 0,
     ivt_symbole_obs: '',
+    
+    // IVT - Subtests complémentaires
+    ivt_barrages_enabled: false,
+    ivt_barrages_ns: 0,
+    ivt_barrages_obs: '',
     
     // Conclusion
     conclusion: ''
@@ -205,7 +251,7 @@ export default function WISCProtocolPage() {
     }
   };
 
-  const handleInputChange = (field: keyof WISCData, value: string | number) => {
+  const handleInputChange = (field: keyof WISCData, value: string | number | boolean) => {
     setWiscData(prev => ({
       ...prev,
       [field]: value
@@ -697,6 +743,87 @@ export default function WISCProtocolPage() {
                   />
                 </div>
               </div>
+              
+              {/* Subtests complémentaires ICV */}
+              <div className="mt-6">
+                <h4 className="text-md font-semibold text-gray-600 mb-4">Subtests complémentaires (optionnels)</h4>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Compréhension */}
+                  <div className={`rounded-xl p-6 border transition-all ${wiscData.icv_comprehension_enabled ? 'bg-blue-50 border-blue-200 shadow-sm' : 'bg-gray-50 border-gray-200'}`}>
+                    <div className="flex items-center gap-3 mb-4">
+                      <input
+                        type="checkbox"
+                        checked={wiscData.icv_comprehension_enabled}
+                        onChange={(e) => handleInputChange('icv_comprehension_enabled', e.target.checked)}
+                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                      />
+                      <span className={`text-sm font-medium ${wiscData.icv_comprehension_enabled ? 'text-gray-700' : 'text-gray-500'}`}>Compréhension</span>
+                      {wiscData.icv_comprehension_enabled && (
+                        <>
+                          <span className="text-xs text-gray-500">NS =</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="19"
+                            value={wiscData.icv_comprehension_ns || ''}
+                            onChange={(e) => handleInputChange('icv_comprehension_ns', parseInt(e.target.value) || 0)}
+                            className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
+                            placeholder="10"
+                            inputMode="numeric"
+                          />
+                        </>
+                      )}
+                    </div>
+                    {wiscData.icv_comprehension_enabled && (
+                      <textarea
+                        value={wiscData.icv_comprehension_obs}
+                        onChange={(e) => handleInputChange('icv_comprehension_obs', e.target.value)}
+                        rows={3}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200 text-sm"
+                        placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                      />
+                    )}
+                  </div>
+
+                  {/* Information */}
+                  <div className={`rounded-xl p-6 border transition-all ${wiscData.icv_information_enabled ? 'bg-blue-50 border-blue-200 shadow-sm' : 'bg-gray-50 border-gray-200'}`}>
+                    <div className="flex items-center gap-3 mb-4">
+                      <input
+                        type="checkbox"
+                        checked={wiscData.icv_information_enabled}
+                        onChange={(e) => handleInputChange('icv_information_enabled', e.target.checked)}
+                        className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                      />
+                      <span className={`text-sm font-medium ${wiscData.icv_information_enabled ? 'text-gray-700' : 'text-gray-500'}`}>Information</span>
+                      {wiscData.icv_information_enabled && (
+                        <>
+                          <span className="text-xs text-gray-500">NS =</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="19"
+                            value={wiscData.icv_information_ns || ''}
+                            onChange={(e) => handleInputChange('icv_information_ns', parseInt(e.target.value) || 0)}
+                            className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
+                            placeholder="10"
+                            inputMode="numeric"
+                          />
+                        </>
+                      )}
+                    </div>
+                    {wiscData.icv_information_enabled && (
+                      <textarea
+                        value={wiscData.icv_information_obs}
+                        onChange={(e) => handleInputChange('icv_information_obs', e.target.value)}
+                        rows={3}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200 text-sm"
+                        placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -879,6 +1006,50 @@ export default function WISCProtocolPage() {
                   />
                 </div>
               </div>
+              
+              {/* Subtests complémentaires IRF */}
+              <div className="mt-6">
+                <h4 className="text-md font-semibold text-gray-600 mb-4">Subtests complémentaires (optionnels)</h4>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Arithmétique */}
+                  <div className={`rounded-xl p-6 border transition-all ${wiscData.irf_arithmetique_enabled ? 'bg-purple-50 border-purple-200 shadow-sm' : 'bg-gray-50 border-gray-200'}`}>
+                    <div className="flex items-center gap-3 mb-4">
+                      <input
+                        type="checkbox"
+                        checked={wiscData.irf_arithmetique_enabled}
+                        onChange={(e) => handleInputChange('irf_arithmetique_enabled', e.target.checked)}
+                        className="w-4 h-4 text-purple-600 border-gray-300 rounded focus:ring-purple-500"
+                      />
+                      <span className={`text-sm font-medium ${wiscData.irf_arithmetique_enabled ? 'text-gray-700' : 'text-gray-500'}`}>Arithmétique</span>
+                      {wiscData.irf_arithmetique_enabled && (
+                        <>
+                          <span className="text-xs text-gray-500">NS =</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="19"
+                            value={wiscData.irf_arithmetique_ns || ''}
+                            onChange={(e) => handleInputChange('irf_arithmetique_ns', parseInt(e.target.value) || 0)}
+                            className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200"
+                            placeholder="10"
+                            inputMode="numeric"
+                          />
+                        </>
+                      )}
+                    </div>
+                    {wiscData.irf_arithmetique_enabled && (
+                      <textarea
+                        value={wiscData.irf_arithmetique_obs}
+                        onChange={(e) => handleInputChange('irf_arithmetique_obs', e.target.value)}
+                        rows={3}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200 text-sm"
+                        placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1010,6 +1181,50 @@ export default function WISCProtocolPage() {
                   />
                 </div>
               </div>
+              
+              {/* Subtests complémentaires IMT */}
+              <div className="mt-6">
+                <h4 className="text-md font-semibold text-gray-600 mb-4">Subtests complémentaires (optionnels)</h4>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Séquences lettres-chiffres */}
+                  <div className={`rounded-xl p-6 border transition-all ${wiscData.imt_lettres_chiffres_enabled ? 'bg-orange-50 border-orange-200 shadow-sm' : 'bg-gray-50 border-gray-200'}`}>
+                    <div className="flex items-center gap-3 mb-4">
+                      <input
+                        type="checkbox"
+                        checked={wiscData.imt_lettres_chiffres_enabled}
+                        onChange={(e) => handleInputChange('imt_lettres_chiffres_enabled', e.target.checked)}
+                        className="w-4 h-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500"
+                      />
+                      <span className={`text-sm font-medium ${wiscData.imt_lettres_chiffres_enabled ? 'text-gray-700' : 'text-gray-500'}`}>Séquences lettres-chiffres</span>
+                      {wiscData.imt_lettres_chiffres_enabled && (
+                        <>
+                          <span className="text-xs text-gray-500">NS =</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="19"
+                            value={wiscData.imt_lettres_chiffres_ns || ''}
+                            onChange={(e) => handleInputChange('imt_lettres_chiffres_ns', parseInt(e.target.value) || 0)}
+                            className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200"
+                            placeholder="10"
+                            inputMode="numeric"
+                          />
+                        </>
+                      )}
+                    </div>
+                    {wiscData.imt_lettres_chiffres_enabled && (
+                      <textarea
+                        value={wiscData.imt_lettres_chiffres_obs}
+                        onChange={(e) => handleInputChange('imt_lettres_chiffres_obs', e.target.value)}
+                        rows={3}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-sm"
+                        placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1099,6 +1314,50 @@ export default function WISCProtocolPage() {
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200 text-sm"
                     placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
                   />
+                </div>
+              </div>
+              
+              {/* Subtests complémentaires IVT */}
+              <div className="mt-6">
+                <h4 className="text-md font-semibold text-gray-600 mb-4">Subtests complémentaires (optionnels)</h4>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Barrages */}
+                  <div className={`rounded-xl p-6 border transition-all ${wiscData.ivt_barrages_enabled ? 'bg-red-50 border-red-200 shadow-sm' : 'bg-gray-50 border-gray-200'}`}>
+                    <div className="flex items-center gap-3 mb-4">
+                      <input
+                        type="checkbox"
+                        checked={wiscData.ivt_barrages_enabled}
+                        onChange={(e) => handleInputChange('ivt_barrages_enabled', e.target.checked)}
+                        className="w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500"
+                      />
+                      <span className={`text-sm font-medium ${wiscData.ivt_barrages_enabled ? 'text-gray-700' : 'text-gray-500'}`}>Barrages</span>
+                      {wiscData.ivt_barrages_enabled && (
+                        <>
+                          <span className="text-xs text-gray-500">NS =</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="19"
+                            value={wiscData.ivt_barrages_ns || ''}
+                            onChange={(e) => handleInputChange('ivt_barrages_ns', parseInt(e.target.value) || 0)}
+                            className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200"
+                            placeholder="10"
+                            inputMode="numeric"
+                          />
+                        </>
+                      )}
+                    </div>
+                    {wiscData.ivt_barrages_enabled && (
+                      <textarea
+                        value={wiscData.ivt_barrages_obs}
+                        onChange={(e) => handleInputChange('ivt_barrages_obs', e.target.value)}
+                        rows={3}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200 text-sm"
+                        placeholder="Observations qualitatives brèves : attention, motivation, réactions, difficultés, comportements, etc."
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

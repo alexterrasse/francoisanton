@@ -214,14 +214,19 @@ ${bilansContext}${preferencesContext}
 **OBSERVATIONS:**
 - Similitudes: ${wiscData.icv_similitudes_obs}
 - Vocabulaire: ${wiscData.icv_vocabulaire_obs}
+${wiscData.icv_comprehension_enabled ? `- Compréhension: ${wiscData.icv_comprehension_obs}` : ''}
+${wiscData.icv_information_enabled ? `- Information: ${wiscData.icv_information_obs}` : ''}
 - Cubes: ${wiscData.ivs_cubes_obs}
 - Puzzles: ${wiscData.ivs_puzzles_obs}
 - Matrices: ${wiscData.irf_matrices_obs}
 - Balances: ${wiscData.irf_balances_obs}
+${wiscData.irf_arithmetique_enabled ? `- Arithmétique: ${wiscData.irf_arithmetique_obs}` : ''}
 - Chiffres: ${wiscData.imt_chiffres_obs}
 - Images: ${wiscData.imt_images_obs}
+${wiscData.imt_lettres_chiffres_enabled ? `- Séquences lettres-chiffres: ${wiscData.imt_lettres_chiffres_obs}` : ''}
 - Code: ${wiscData.ivt_code_obs}
 - Symbole: ${wiscData.ivt_symbole_obs}
+${wiscData.ivt_barrages_enabled ? `- Barrages: ${wiscData.ivt_barrages_obs}` : ''}
 
 **STRUCTURE DE SORTIE — TRAME OBLIGATOIRE:**
 
@@ -276,7 +281,12 @@ Psychologue
 7. **AJOUTER** une section "Analyse du profil cognitif" avant la conclusion, avec :
    - Évaluation automatique des forces/faiblesses selon les scores (≥115 = Force, ≤85 = Faiblesse, 86-114 = Dans la moyenne)
    - Interprétation clinique des écarts entre indices
-   - Mise en relation avec les processus cognitifs sous-jacents`;
+   - Mise en relation avec les processus cognitifs sous-jacents
+8. **INCLURE** les subtests complémentaires activés dans les sections correspondantes :
+   - ICV : Compréhension et Information si activés
+   - IRF : Arithmétique si activé
+   - IMT : Séquences lettres-chiffres si activé
+   - IVT : Barrages si activé`;
 
     console.log('Prompt complet généré:', prompt);
 
