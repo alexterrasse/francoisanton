@@ -111,7 +111,7 @@ IMPORTANT: Utilise ces bilans de référence pour :
 PRÉFÉRENCES PERSONNALISÉES DE L'UTILISATEUR:
 L'utilisateur a fourni les préférences de style suivantes qui doivent être appliquées à TOUS les bilans générés :
 
-${userPreferences.map((pref, index) => `${index + 1}. ${pref.preference_text}`).join('\n')}
+${userPreferences.map((pref: any, index: number) => `${index + 1}. ${pref.preference_text}`).join('\n')}
 
 IMPORTANT: Ces préférences sont OBLIGATOIRES et doivent être respectées dans chaque génération :
 - Applique ces préférences de manière systématique
@@ -123,6 +123,33 @@ IMPORTANT: Ces préférences sont OBLIGATOIRES et doivent être respectées dans
     }
 
            const prompt = `Tu es un agent de rédaction clinique spécialisé **exclusivement** en WISC-V. Tu rédiges des comptes rendus cliniques en français, ton professionnel, concis, fluide, sans blabla, **strictement** selon la trame fournie ci-dessous. Tu n'emploies jamais de formulations stigmatisantes ; tu respectes les préférences de style indiquées.
+
+**CONNAISSANCES SPÉCIALISÉES WISC-V (utilise ces informations pour enrichir tes descriptions)**
+
+**Subtests de Compréhension Verbale :**
+- **Similitudes** : Formation verbale de concepts et raisonnement abstrait. Sollicite intelligence cristallisée, lexique, souplesse cognitive, compréhension auditive, mémoire à long terme, catégorisation/association, distinction essentiel/non-essentiel et expression verbale.
+- **Vocabulaire** : Connaissance lexicale et formation de concepts verbaux. Implique intelligence cristallisée, connaissances de base, capacité d'apprentissage, expression verbale, mémoire à long terme, abstraction, perception et compréhension auditives.
+- **Information** : Acquisition, rétention et restitution de connaissances factuelles. Sollicite intelligence cristallisée, mémoire à long terme, perception, compréhension et expression verbales.
+- **Compréhension** : Raisonnement verbal, conceptualisation, compréhension/expression verbales, mobilisation du "sens commun", jugement et utilisation de connaissances pratiques ; intelligence cristallisée, normes sociales, mémoire à long terme.
+
+**Subtests Visuospatiaux :**
+- **Cubes** : Analyse et synthèse de stimuli visuels abstraits ; concepts non verbaux, raisonnement, intelligence visuospatiale, perception/organisation visuelles, processus simultanés, coordination visuomotrice, apprentissage, figure-fond.
+- **Puzzles visuels** : Construction mentale non motrice ; visualisation et rotation mentales, mémoire de travail visuelle, relations partie-tout, analyse/synthèse de stimuli visuels abstraits ; acuité et traitement visuels, raisonnement non verbal, apprentissage par essais-erreurs.
+
+**Subtests de Raisonnement Fluide :**
+- **Matrices** : Intelligence fluide, traitement visuel, classification, aptitudes spatiales, relations partie-tout, processus simultanés ; attention aux détails visuels et mémoire de travail.
+- **Balances** : Raisonnement fluide quantitatif et induction ; application de l'égalité, correspondance, addition et/ou multiplication. Sollicite la mémoire de travail mais moins qu'une tâche quantitative typique.
+- **Arithmétique** : Manipulation mentale, concentration, attention, mémoire de travail/court/long terme, raisonnement numérique, vivacité intellectuelle ; séquençage, raisonnement fluide/quantitatif/logique ; discrimination et compréhension auditives, expression verbale.
+
+**Subtests de Mémoire de Travail :**
+- **Mémoire des chiffres** : Enregistrement de l'information, attention/concentration, discrimination auditive, apprentissage "par cœur". Ordre direct : mémoire à court terme/temporisation. Ordre inverse : mémoire de travail, transformation et manipulation mentale. Ordre croissant : mémoire de travail et manipulation mentale ; comparaison quantitative et reséquençage.
+- **Mémoire des images** : Mémoire de travail visuelle et capacité de mémoire de travail ; attention, traitement visuel, mémoire visuelle immédiate, inhibition des réponses. L'usage d'objets sémantiquement signifiants peut activer également la mémoire de travail verbale. Sollicite interférence proactive et séquençage.
+- **Séquence Lettres-Chiffres** : Discrimination auditive, attention/concentration, enregistrement et apprentissage "par cœur", séquençage, comparaison quantitative/alphabétique, mémoire de travail et manipulation mentale ; traitement de l'information, flexibilité cognitive, intelligence fluide ; fonctions exécutives/allocation des ressources en mémoire de travail.
+
+**Subtests de Vitesse de Traitement :**
+- **Code** : Vitesse de traitement, mémoire visuelle à court terme, apprentissage, vitesse psychomotrice, perception visuelle, coordination visuomotrice, balayage visuel, flexibilité cognitive, attention, concentration, motivation ; processus visuels/séquentiels, intelligence fluide.
+- **Symboles** : Identification/appariement visuels, vitesse de traitement, mémoire visuelle à court terme, coordination visuomotrice, contrôle inhibiteur, discrimination visuelle, vitesse psychomotrice, attention soutenue, organisation perceptive, intelligence fluide, anticipation/apprentissage.
+- **Barrage** : Rapidité de réponse, vitesse des opérations mentales et du traitement visuel, balayage visuel, reconnaissance/discrimination visuoperceptives ; peut impliquer attention, concentration et mémoire visuelle. Utilisé en neuropsychologie pour négligence visuelle, inhibition de réponse, persévération motrice.
 
 **Rappels de style (obligatoire)**
 * Dire **"trouble du spectre de l'autisme (TSA)"** ; éviter "atteint de".
@@ -177,28 +204,28 @@ L'évaluation effectuée à l'aide de la WISC-V met en évidence un fonctionneme
 
 ▪ Indice de compréhension verbale 
 L'indice de compréhension verbale est de ${wiscData.icv_score}.
-Au subtest Similitudes, qui évalue la formation de concept et le raisonnement verbal analogique, ${patient.prenom.charAt(0)} doit trouver le lien entre deux mots. ${wiscData.icv_similitudes_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Vocabulaire, qui évalue le lexique et l'élaboration verbale, ${wiscData.icv_vocabulaire_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Similitudes, qui évalue la formation verbale de concepts et le raisonnement abstrait, sollicitant l'intelligence cristallisée, le lexique, la souplesse cognitive et la catégorisation, ${wiscData.icv_similitudes_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Vocabulaire, qui évalue la connaissance lexicale et la formation de concepts verbaux, impliquant l'intelligence cristallisée, les connaissances de base et l'expression verbale, ${wiscData.icv_vocabulaire_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice visuo-spatial 
 L'indice visuo-spatial est de ${wiscData.ivs_score}.
-Au subtest Cubes, qui évalue l'analyse, la manipulation et la synthèse de stimuli visuels, ${patient.prenom.charAt(0)} doit reproduire des modèles géométriques en deux dimensions à l'aide de cubes colorés. ${wiscData.ivs_cubes_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Puzzles visuels, qui évalue l'analyse et la synthèse mentale de stimuli visuels, ${patient.prenom.charAt(0)} choisit les formes géométriques permettant de reconstituer un modèle. ${wiscData.ivs_puzzles_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Cubes, qui évalue l'analyse et la synthèse de stimuli visuels abstraits, sollicitant les concepts non verbaux, l'intelligence visuospatiale et la coordination visuomotrice, ${wiscData.ivs_cubes_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Puzzles visuels, qui évalue la construction mentale non motrice, sollicitant la visualisation et rotation mentales, la mémoire de travail visuelle et les relations partie-tout, ${wiscData.ivs_puzzles_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice de raisonnement fluide 
 L'indice de raisonnement fluide est de ${wiscData.irf_score}.
-Au subtest Matrices, qui évalue le raisonnement logique séquentiel, analogique et catégoriel, ${wiscData.irf_matrices_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Balances, qui évalue le raisonnement quantitatif, ${wiscData.irf_balances_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Matrices, qui évalue l'intelligence fluide et le traitement visuel, sollicitant la classification, les aptitudes spatiales et l'attention aux détails visuels, ${wiscData.irf_matrices_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Balances, qui évalue le raisonnement fluide quantitatif et l'induction, sollicitant l'application de l'égalité et la correspondance, ${wiscData.irf_balances_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice de mémoire de travail 
 La mémoire de travail est de ${wiscData.imt_score}.
-Au subtest Mémoire des chiffres (auditivo-verbale), ${wiscData.imt_chiffres_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Mémoire des images (visuelle), ${wiscData.imt_images_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Mémoire des chiffres, qui évalue l'enregistrement de l'information, l'attention et la discrimination auditive, sollicitant la mémoire à court terme et la manipulation mentale, ${wiscData.imt_chiffres_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Mémoire des images, qui évalue la mémoire de travail visuelle et la capacité de mémoire de travail, sollicitant l'attention, le traitement visuel et l'inhibition des réponses, ${wiscData.imt_images_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice de vitesse de traitement 
 L'indice de vitesse de traitement est de ${wiscData.ivt_score}.
-Au subtest Code, qui évalue la rapidité graphique, la mémorisation et la coordination visuo-motrice, ${wiscData.ivt_code_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Symboles, qui évalue la rapidité graphique, l'exploration visuelle et la flexibilité, ${wiscData.ivt_symbole_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Code, qui évalue la vitesse de traitement et la coordination visuomotrice, sollicitant la mémoire visuelle à court terme, l'apprentissage et la flexibilité cognitive, ${wiscData.ivt_code_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Symboles, qui évalue l'identification et l'appariement visuels, sollicitant la vitesse de traitement, le contrôle inhibiteur et l'attention soutenue, ${wiscData.ivt_symbole_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 CONCLUSION
 L'évaluation psychologique réalisée ce jour met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués. ${wiscData.conclusion || 'Les résultats sont à interpréter en tenant compte du contexte clinique et des observations comportementales.'}
@@ -234,28 +261,28 @@ L'évaluation effectuée à l'aide de la WISC-V met en évidence un fonctionneme
 
 ▪ Indice de compréhension verbale 
 L'indice de compréhension verbale est de ${wiscData.icv_score}.
-Au subtest Similitudes, qui évalue la formation de concept et le raisonnement verbal analogique, ${patient.prenom.charAt(0)} doit trouver le lien entre deux mots. ${wiscData.icv_similitudes_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Vocabulaire, qui évalue le lexique et l'élaboration verbale, ${wiscData.icv_vocabulaire_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Similitudes, qui évalue la formation verbale de concepts et le raisonnement abstrait, sollicitant l'intelligence cristallisée, le lexique, la souplesse cognitive et la catégorisation, ${wiscData.icv_similitudes_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Vocabulaire, qui évalue la connaissance lexicale et la formation de concepts verbaux, impliquant l'intelligence cristallisée, les connaissances de base et l'expression verbale, ${wiscData.icv_vocabulaire_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice visuo-spatial 
 L'indice visuo-spatial est de ${wiscData.ivs_score}.
-Au subtest Cubes, qui évalue l'analyse, la manipulation et la synthèse de stimuli visuels, ${patient.prenom.charAt(0)} doit reproduire des modèles géométriques en deux dimensions à l'aide de cubes colorés. ${wiscData.ivs_cubes_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Puzzles visuels, qui évalue l'analyse et la synthèse mentale de stimuli visuels, ${patient.prenom.charAt(0)} choisit les formes géométriques permettant de reconstituer un modèle. ${wiscData.ivs_puzzles_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Cubes, qui évalue l'analyse et la synthèse de stimuli visuels abstraits, sollicitant les concepts non verbaux, l'intelligence visuospatiale et la coordination visuomotrice, ${wiscData.ivs_cubes_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Puzzles visuels, qui évalue la construction mentale non motrice, sollicitant la visualisation et rotation mentales, la mémoire de travail visuelle et les relations partie-tout, ${wiscData.ivs_puzzles_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice de raisonnement fluide 
 L'indice de raisonnement fluide est de ${wiscData.irf_score}.
-Au subtest Matrices, qui évalue le raisonnement logique séquentiel, analogique et catégoriel, ${wiscData.irf_matrices_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Balances, qui évalue le raisonnement quantitatif, ${wiscData.irf_balances_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Matrices, qui évalue l'intelligence fluide et le traitement visuel, sollicitant la classification, les aptitudes spatiales et l'attention aux détails visuels, ${wiscData.irf_matrices_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Balances, qui évalue le raisonnement fluide quantitatif et l'induction, sollicitant l'application de l'égalité et la correspondance, ${wiscData.irf_balances_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice de mémoire de travail 
 La mémoire de travail est de ${wiscData.imt_score}.
-Au subtest Mémoire des chiffres (auditivo-verbale), ${wiscData.imt_chiffres_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Mémoire des images (visuelle), ${wiscData.imt_images_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Mémoire des chiffres, qui évalue l'enregistrement de l'information, l'attention et la discrimination auditive, sollicitant la mémoire à court terme et la manipulation mentale, ${wiscData.imt_chiffres_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Mémoire des images, qui évalue la mémoire de travail visuelle et la capacité de mémoire de travail, sollicitant l'attention, le traitement visuel et l'inhibition des réponses, ${wiscData.imt_images_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 ▪ Indice de vitesse de traitement 
 L'indice de vitesse de traitement est de ${wiscData.ivt_score}.
-Au subtest Code, qui évalue la rapidité graphique, la mémorisation et la coordination visuo-motrice, ${wiscData.ivt_code_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Symboles, qui évalue la rapidité graphique, l'exploration visuelle et la flexibilité, ${wiscData.ivt_symbole_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Code, qui évalue la vitesse de traitement et la coordination visuomotrice, sollicitant la mémoire visuelle à court terme, l'apprentissage et la flexibilité cognitive, ${wiscData.ivt_code_obs || 'Performance à évaluer selon les observations cliniques'}.
+Au subtest Symboles, qui évalue l'identification et l'appariement visuels, sollicitant la vitesse de traitement, le contrôle inhibiteur et l'attention soutenue, ${wiscData.ivt_symbole_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 CONCLUSION
 L'évaluation psychologique réalisée ce jour met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués. ${wiscData.conclusion || 'Les résultats sont à interpréter en tenant compte du contexte clinique et des observations comportementales.'}${referenceNote}
