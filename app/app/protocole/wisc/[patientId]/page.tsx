@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/browser';
 import { ArrowLeft, Save, RotateCcw, User, Calendar, Brain, Eye, Zap, MemoryStick, Clock, FileText } from 'lucide-react';
 import { User as SupabaseUser } from '@supabase/supabase-js';
+import WISCCharts from '@/components/WISCCharts';
 
 interface Patient {
   id: string;
@@ -1374,6 +1375,11 @@ export default function WISCProtocolPage() {
               <FileText className="h-6 w-6" />
               <span>{saving ? 'Génération...' : 'Générer le rapport'}</span>
             </button>
+          </div>
+
+          {/* Graphiques WISC-V */}
+          <div className="pt-8">
+            <WISCCharts wiscData={wiscData} />
           </div>
 
           {/* Zone d'édition du bilan */}
