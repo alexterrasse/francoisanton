@@ -1377,10 +1377,12 @@ export default function WISCProtocolPage() {
             </button>
           </div>
 
-          {/* Graphiques WISC-V */}
-          <div className="pt-8">
-            <WISCCharts wiscData={wiscData} />
-          </div>
+          {/* Graphiques WISC-V - Affichés seulement après génération du bilan */}
+          {bilanGenerated && (
+            <div className="pt-8">
+              <WISCCharts wiscData={wiscData} />
+            </div>
+          )}
 
           {/* Zone d'édition du bilan */}
           <div className="bg-white rounded-lg shadow-lg border p-6 mt-8">

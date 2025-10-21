@@ -124,6 +124,8 @@ IMPORTANT: Ces préférences sont OBLIGATOIRES et doivent être respectées dans
 
            const prompt = `Tu es un agent de rédaction clinique spécialisé **exclusivement** en WISC-V. Tu rédiges des comptes rendus cliniques en français, ton professionnel, concis, fluide, sans blabla, **strictement** selon la trame fournie ci-dessous. Tu n'emploies jamais de formulations stigmatisantes ; tu respectes les préférences de style indiquées.
 
+**IMPORTANT** : Tu dois REFORMULER intelligemment les informations fournies au lieu de les copier-coller. Intègre le contexte d'évaluation, relie les observations aux processus cognitifs, et synthétise les informations pour créer un rapport cohérent et professionnel.
+
 **CONNAISSANCES SPÉCIALISÉES WISC-V (utilise ces informations pour enrichir tes descriptions)**
 
 **INTERPRÉTATION DES SCORES WISC-V :**
@@ -204,6 +206,9 @@ ${bilansContext}${preferencesContext}
 - Âge: ${ageString}
 - Date de naissance: ${patient.date_naissance}
 
+**CONTEXTE DE L'ÉVALUATION:**
+${wiscData.conclusion || 'Contexte à intégrer selon les observations cliniques et le motif de consultation.'}
+
 **RÉSULTATS WISC-V:**
 - ICV (Indice de Compréhension Verbale): ${wiscData.icv_score}
 - IVS (Indice Visuo-Spatial): ${wiscData.ivs_score}
@@ -232,7 +237,7 @@ ${wiscData.ivt_barrages_enabled ? `- Barrages: ${wiscData.ivt_barrages_obs}` : '
 
 Contexte de l'évaluation
 
-${patient.prenom} est âgé de ${age} ans ${monthDiff} mois lors de son évaluation psychologique.
+${patient.prenom} est âgé de ${age} ans ${monthDiff} mois lors de son évaluation psychologique. ${wiscData.conclusion ? `L'évaluation a été réalisée dans le contexte suivant : ${wiscData.conclusion}` : 'L\'évaluation a été réalisée selon les standards cliniques.'}
 
 Résultats obtenus à la WISC-V
 
@@ -286,7 +291,16 @@ Psychologue
    - ICV : Compréhension et Information si activés
    - IRF : Arithmétique si activé
    - IMT : Séquences lettres-chiffres si activé
-   - IVT : Barrages si activé`;
+   - IVT : Barrages si activé
+9. **INTERPRÉTER** qualitativement chaque score d'indice :
+   - ≥115 : "performance élevée"
+   - 85-114 : "performance dans la moyenne" 
+   - <85 : "performance en dessous de la moyenne"
+10. **REFORMULER** intelligemment au lieu de copier-coller :
+    - Intégrer le contexte d'évaluation dans l'introduction
+    - Relier les observations aux processus cognitifs
+    - Faire des liens entre les différents domaines évalués
+    - Synthétiser plutôt que juxtaposer les informations`;
 
     console.log('Prompt complet généré:', prompt);
 
