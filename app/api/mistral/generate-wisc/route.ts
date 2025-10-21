@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { patient, wiscData, userId } = body;
+    const { patient, wiscData, userId, userPreferences } = body;
     
     console.log('WISC generation request:', body);
     
@@ -32,7 +32,10 @@ export async function POST(request: NextRequest) {
     
     // Récupérer les bilans de référence de l'utilisateur
     const supabase = await createClient();
-           const { data: bilansReference, error: bilansError } = await supabase
+    
+    console.log('Préférences utilisateur reçues:', userPreferences);
+    
+    const { data: bilansReference, error: bilansError } = await supabase
       .from('bilans_reference')
       .select('file_name, description, uploaded_at, file_path, content')
       .eq('user_id', userId)
@@ -100,6 +103,25 @@ IMPORTANT: Utilise ces bilans de référence pour :
 `;
     }
 
+    // Construire la section des préférences personnalisées
+    let preferencesContext = '';
+    if (userPreferences && userPreferences.length > 0) {
+      preferencesContext = `
+
+PRÉFÉRENCES PERSONNALISÉES DE L'UTILISATEUR:
+L'utilisateur a fourni les préférences de style suivantes qui doivent être appliquées à TOUS les bilans générés :
+
+${userPreferences.map((pref, index) => `${index + 1}. ${pref.preference_text}`).join('\n')}
+
+IMPORTANT: Ces préférences sont OBLIGATOIRES et doivent être respectées dans chaque génération :
+- Applique ces préférences de manière systématique
+- Adapte le style selon ces consignes spécifiques
+- Ces préférences remplacent ou complètent les règles de style générales
+- Chaque préférence doit être prise en compte dans la rédaction
+
+`;
+    }
+
            const prompt = `Tu es un agent de rédaction clinique spécialisé **exclusivement** en WISC-V. Tu rédiges des comptes rendus cliniques en français, ton professionnel, concis, fluide, sans blabla, **strictement** selon la trame fournie ci-dessous. Tu n'emploies jamais de formulations stigmatisantes ; tu respectes les préférences de style indiquées.
 
 **Rappels de style (obligatoire)**
@@ -117,7 +139,7 @@ IMPORTANT: Utilise ces bilans de référence pour :
 * **Interdit** de citer/confondre : WPPSI-IV, WAIS, WISC-IV, WNV, PEP-3, ADOS-2, NEPSY-II, Vineland, TEA-CH, etc.
 * Si l'entrée mentionne d'autres outils, **ignore** ces infos dans les résultats et **ne les cites pas**.
 
-${bilansContext}
+${bilansContext}${preferencesContext}
 
 **DONNÉES PATIENT:**
 - Nom: ${patient.nom} ${patient.prenom}

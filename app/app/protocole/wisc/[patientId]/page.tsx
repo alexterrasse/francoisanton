@@ -76,6 +76,13 @@ export default function WISCProtocolPage() {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  
+  // États pour l'interface "Suggérer à l'IA"
+  const [suggestionText, setSuggestionText] = useState('');
+  const [submittingSuggestion, setSubmittingSuggestion] = useState(false);
+  const [suggestionSuccess, setSuggestionSuccess] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [wiscData, setWiscData] = useState<WISCData>({
     // ICV
     icv_score: 0,
@@ -346,6 +353,14 @@ export default function WISCProtocolPage() {
     
     setSaving(true);
     try {
+      // Récupérer les préférences utilisateur
+      const { data: userPreferences } = await supabase
+        .from('user_preferences')
+        .select('preference_text')
+        .eq('user_id', user.id)
+        .eq('is_active', true)
+        .order('created_at', { ascending: true });
+
       // Envoyer les données à l'API pour générer le bilan
       const response = await fetch('/api/mistral/generate-wisc', {
         method: 'POST',
@@ -355,7 +370,8 @@ export default function WISCProtocolPage() {
         body: JSON.stringify({
           patient: patient,
           wiscData: wiscData,
-          userId: user?.id
+          userId: user?.id,
+          userPreferences: userPreferences || []
         }),
       });
 
@@ -388,6 +404,75 @@ export default function WISCProtocolPage() {
       alert('Erreur lors de la génération du bilan');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSubmitSuggestion = async () => {
+    if (!suggestionText.trim() || !user) return;
+    
+    setSubmittingSuggestion(true);
+    try {
+      // Enregistrer directement via Supabase client
+      const { data, error } = await supabase
+        .from('user_preferences')
+        .insert({
+          user_id: user.id,
+          preference_text: suggestionText.trim(),
+          is_active: true
+        })
+        .select()
+        .single();
+
+      if (error) {
+        throw new Error('Erreur lors de l\'enregistrement de la suggestion');
+      }
+
+      setSuggestionText('');
+      setSuggestionSuccess(true);
+      
+      // Régénérer le bilan avec les nouvelles préférences
+      await handleSave();
+      
+      // Masquer le message de succès après 3 secondes
+      setTimeout(() => setSuggestionSuccess(false), 3000);
+      
+    } catch (error) {
+      console.error('Erreur lors de la soumission de la suggestion:', error);
+      alert('Erreur lors de l\'enregistrement de votre suggestion');
+    } finally {
+      setSubmittingSuggestion(false);
+    }
+  };
+
+  const handleResetAI = async () => {
+    if (!user) return;
+    
+    setResetting(true);
+    try {
+      // Désactiver toutes les préférences de l'utilisateur (soft delete)
+      const { error } = await supabase
+        .from('user_preferences')
+        .update({ is_active: false })
+        .eq('user_id', user.id);
+
+      if (error) {
+        throw new Error('Erreur lors de la réinitialisation');
+      }
+
+      setShowResetModal(false);
+      setSuggestionSuccess(true);
+      
+      // Régénérer le bilan avec le prompt de base
+      await handleSave();
+      
+      // Masquer le message de succès après 3 secondes
+      setTimeout(() => setSuggestionSuccess(false), 3000);
+      
+    } catch (error) {
+      console.error('Erreur lors de la réinitialisation:', error);
+      alert('Erreur lors de la réinitialisation de l\'IA');
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -1115,6 +1200,130 @@ export default function WISCProtocolPage() {
                 >
                   Exporter PDF
                 </button>
+              </div>
+            )}
+
+            {/* Interface "Suggérer à l'IA" */}
+            {bilanGenerated && (
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-6 mt-6 border border-blue-200">
+                <div className="flex items-center space-x-3 mb-4">
+                  <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
+                    <Brain className="h-5 w-5 text-blue-600" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-800">Suggérer à l'IA</h3>
+                    <p className="text-sm text-gray-600">
+                      Améliorez le style de vos bilans futurs en partageant vos préférences
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="suggestion" className="block text-sm font-medium text-gray-700 mb-2">
+                      Votre suggestion de style
+                    </label>
+                    <textarea
+                      id="suggestion"
+                      value={suggestionText}
+                      onChange={(e) => setSuggestionText(e.target.value)}
+                      placeholder="Ex: 'éviter le mot neuropsychologique', 'conclusion plus courte', 'utiliser un ton plus concis'..."
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                      rows={3}
+                    />
+                  </div>
+                  
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-gray-500">
+                      💡 Cette suggestion sera appliquée à tous vos futurs bilans
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <button
+                        onClick={() => setShowResetModal(true)}
+                        className="bg-red-100 hover:bg-red-200 text-red-700 px-4 py-2 rounded-lg transition-colors text-sm font-medium"
+                      >
+                        Réinitialiser l'IA
+                      </button>
+                      <button
+                        onClick={handleSubmitSuggestion}
+                        disabled={!suggestionText.trim() || submittingSuggestion}
+                        className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2 rounded-lg transition-colors flex items-center space-x-2"
+                      >
+                        {submittingSuggestion ? (
+                          <>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                            <span>Envoi...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Envoyer</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  
+                  {suggestionSuccess && (
+                    <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-lg">
+                      ✅ Suggestion enregistrée ! Le bilan va être régénéré avec vos préférences.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Modal de confirmation pour réinitialiser l'IA */}
+            {showResetModal && (
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white rounded-lg p-6 max-w-md mx-4">
+                  <div className="flex items-center space-x-3 mb-4">
+                    <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
+                      <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-800">Réinitialiser l'IA</h3>
+                      <p className="text-sm text-gray-600">Cette action est irréversible</p>
+                    </div>
+                  </div>
+                  
+                  <div className="mb-6">
+                    <p className="text-gray-700 mb-3">
+                      Êtes-vous sûr de vouloir réinitialiser l'IA ? Cette action va :
+                    </p>
+                    <ul className="text-sm text-gray-600 space-y-1 ml-4">
+                      <li>• Supprimer toutes vos préférences personnalisées</li>
+                      <li>• Remettre l'IA à son état initial</li>
+                      <li>• Régénérer le bilan actuel avec le prompt de base</li>
+                    </ul>
+                  </div>
+                  
+                  <div className="flex space-x-3">
+                    <button
+                      onClick={() => setShowResetModal(false)}
+                      className="flex-1 bg-gray-100 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-200 transition-colors"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      onClick={handleResetAI}
+                      disabled={resetting}
+                      className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center space-x-2"
+                    >
+                      {resetting ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                          <span>Réinitialisation...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Confirmer la réinitialisation</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
