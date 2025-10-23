@@ -8,6 +8,10 @@ import { z } from "zod";
 import { supabase } from "@/lib/supabase/browser";
 import { User } from "@supabase/supabase-js";
 import { Loader2, LogOut, Plus, User as UserIcon, Calendar, Clock, MoreVertical, Edit, Archive, Trash2, Upload, FileText, X } from "lucide-react";
+import ReferencePDFViewer from "@/components/ReferencePDFViewer";
+import Modal from '@/components/Modal';
+import ConfirmModal from '@/components/ConfirmModal';
+import { useModal } from '@/hooks/useModal';
 
 // Schéma de validation pour le formulaire de patient
 const patientSchema = z.object({
@@ -41,9 +45,11 @@ export default function DashboardPage() {
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
   const [updatingPatient, setUpdatingPatient] = useState(false);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState<Patient | null>(null);
+  const { modal, confirmModal, showModal: showAppModal, showConfirm, closeModal, closeConfirmModal } = useModal();
   
   // États pour l'upload de bilans de référence
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showReferenceModal, setShowReferenceModal] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [referenceFiles, setReferenceFiles] = useState<any[]>([]);
   const [dragActive, setDragActive] = useState(false);
@@ -112,11 +118,16 @@ export default function DashboardPage() {
     return parts.length > 0 ? parts.join(', ') : '0 jour';
   };
 
-  // Charger les patients
+  // Charger les patients avec sécurisation
   const loadPatients = async () => {
-    if (!user) return;
+    if (!user) {
+      console.log('⚠️ loadPatients appelé mais user non défini');
+      return;
+    }
     
     try {
+      console.log('🔍 Chargement des patients pour user_id:', user.id);
+      
       const { data, error } = await supabase
         .from('patients')
         .select('*')
@@ -124,13 +135,27 @@ export default function DashboardPage() {
         .order('prenom', { ascending: true }); // Tri alphabétique par prénom
 
       if (error) {
-        console.error('Erreur lors du chargement des patients:', error);
+        console.error('❌ Erreur lors du chargement des patients:', error);
+        console.error('Détails de l\'erreur:', error.message, error.details, error.hint);
+        setPatients([]); // S'assurer que la liste est vide en cas d'erreur
         return;
       }
 
+      console.log('✅ Patients chargés:', data?.length || 0, 'enregistrements');
       setPatients(data || []);
+      
+      // Sauvegarde automatique locale pour éviter les pertes
+      if (data && data.length > 0) {
+        localStorage.setItem('redakia_backup_patients', JSON.stringify({
+          data: data,
+          timestamp: new Date().toISOString(),
+          user_id: user.id
+        }));
+        console.log('💾 Sauvegarde locale créée');
+      }
+      
     } catch (error) {
-      console.error('Erreur lors du chargement des patients:', error);
+      console.error('❌ Erreur critique lors du chargement des patients:', error);
     }
   };
 
@@ -158,32 +183,66 @@ export default function DashboardPage() {
 
   useEffect(() => {
     // Vérifier l'état de connexion
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      setUser(user);
-      setLoading(false);
-      if (!user) {
+    const checkAuth = async () => {
+      try {
+        const { data: { user }, error } = await supabase.auth.getUser();
+        console.log('Auth check:', { user: !!user, error });
+        
+        if (error) {
+          console.error('Auth error:', error);
+          router.replace("/auth");
+          return;
+        }
+        
+        if (!user) {
+          console.log('No user, redirecting to auth');
+          router.replace("/auth");
+          return;
+        }
+        
+        setUser(user);
+        setLoading(false);
+        
+          // Charger les données immédiatement après avoir défini l'utilisateur
+          loadPatients();
+          loadReferenceFiles();
+      } catch (error) {
+        console.error('Auth check failed:', error);
         router.replace("/auth");
-      } else {
-        loadPatients();
-        loadReferenceFiles();
       }
-    });
+    };
+
+    checkAuth();
 
     // Écouter les changements d'état
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        setUser(session?.user ?? null);
-        setLoading(false);
-        if (!session?.user) {
+        console.log('Auth state change:', { event, user: !!session?.user });
+        
+        if (event === 'SIGNED_OUT' || !session?.user) {
+          setUser(null);
           router.replace("/auth");
-        } else {
+        } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          setUser(session.user);
+          setLoading(false);
+          
+          // Charger les données immédiatement après avoir défini l'utilisateur
           loadPatients();
+          loadReferenceFiles();
         }
       }
     );
 
     return () => subscription.unsubscribe();
-  }, [router, user]);
+  }, [router]);
+
+  // Charger les patients quand l'utilisateur change
+  useEffect(() => {
+    if (user && !loading) {
+      console.log('🔄 Utilisateur changé, rechargement des patients');
+      loadPatients();
+    }
+  }, [user, loading]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -405,7 +464,7 @@ export default function DashboardPage() {
     
     // Vérifier la limite de 10 fichiers
     if (referenceFiles.length + files.length > 10) {
-      alert('Vous ne pouvez pas avoir plus de 10 fichiers de référence.');
+      showAppModal('Limite atteinte', 'Vous ne pouvez pas avoir plus de 10 fichiers de référence.', 'warning');
       return;
     }
     
@@ -415,13 +474,13 @@ export default function DashboardPage() {
       for (const file of Array.from(files)) {
         // Vérifier que c'est un PDF
         if (file.type !== 'application/pdf') {
-          alert(`Le fichier ${file.name} n'est pas un PDF.`);
+          showAppModal('Format invalide', `Le fichier ${file.name} n'est pas un PDF.`, 'warning');
           continue;
         }
         
         // Vérifier la taille (max 10MB)
         if (file.size > 10 * 1024 * 1024) {
-          alert(`Le fichier ${file.name} est trop volumineux (max 10MB).`);
+          showAppModal('Fichier trop volumineux', `Le fichier ${file.name} est trop volumineux (max 10MB).`, 'warning');
           continue;
         }
         
@@ -435,7 +494,7 @@ export default function DashboardPage() {
         
         if (uploadError) {
           console.error('Erreur upload:', uploadError);
-          alert(`Erreur lors de l'upload de ${file.name}`);
+          showAppModal('Erreur d\'upload', `Erreur lors de l'upload de ${file.name}`, 'error');
           continue;
         }
         
@@ -463,7 +522,7 @@ export default function DashboardPage() {
       
     } catch (error) {
       console.error('Erreur lors de l\'upload:', error);
-      alert('Erreur lors de l\'upload des fichiers');
+      showAppModal('Erreur', 'Erreur lors de l\'upload des fichiers', 'error');
     } finally {
       setUploading(false);
     }
@@ -500,7 +559,7 @@ export default function DashboardPage() {
       
     } catch (error) {
       console.error('Erreur lors de la suppression:', error);
-      alert('Erreur lors de la suppression du fichier');
+      showAppModal('Erreur', 'Erreur lors de la suppression du fichier', 'error');
     }
   };
 
@@ -544,7 +603,7 @@ export default function DashboardPage() {
                  </div>
                  <div className="flex items-center gap-3">
                    <button
-                     onClick={() => setShowUploadModal(true)}
+                     onClick={() => setShowReferenceModal(true)}
                      className="redakia-button-secondary"
                    >
                      <Upload className="h-4 w-4 mr-2" />
@@ -682,10 +741,11 @@ export default function DashboardPage() {
           </div>
         </div>
 
+
       {/* Modal de création de dossier */}
       {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-md w-full p-6">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
               Nouveau dossier patient
             </h2>
@@ -774,8 +834,8 @@ export default function DashboardPage() {
 
       {/* Modal de confirmation de suppression */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-md w-full p-6">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
               Confirmer la suppression
             </h2>
@@ -811,8 +871,8 @@ export default function DashboardPage() {
 
       {/* Modal de confirmation d'archivage */}
       {showArchiveConfirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-md w-full p-6">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
               Confirmer l'archivage
             </h2>
@@ -841,8 +901,8 @@ export default function DashboardPage() {
 
       {/* Modal d'édition */}
       {editingPatient && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-md w-full p-6">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
             <h2 className="text-xl font-semibold text-gray-900 mb-4">
               Modifier le dossier
             </h2>
@@ -931,8 +991,8 @@ export default function DashboardPage() {
 
       {/* Modal d'upload de bilans de référence */}
       {showUploadModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-white/20">
             <div className="p-6">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-semibold text-gray-900">
@@ -1022,6 +1082,61 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de visualisation des bilans de référence */}
+      {showReferenceModal && (
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-white/20">
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-xl font-semibold text-gray-900">
+                  Bilans de référence
+                </h2>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setShowUploadModal(true)}
+                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  >
+                    <Upload className="h-4 w-4 mr-2 inline" />
+                    Ajouter des fichiers
+                  </button>
+                  <button
+                    onClick={() => setShowReferenceModal(false)}
+                    className="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  >
+                    Fermer
+                  </button>
+                </div>
+              </div>
+              
+              {user && (
+                <div className="max-h-96 overflow-y-auto">
+                  <ReferencePDFViewer userId={user.id} />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      
+      {/* Modals */}
+      <Modal
+        isOpen={modal.isOpen}
+        onClose={closeModal}
+        title={modal.title}
+        type={modal.type}
+      >
+        <p>{modal.message}</p>
+      </Modal>
+      
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        onClose={closeConfirmModal}
+        onConfirm={confirmModal.onConfirm}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        type={confirmModal.type}
+      />
     </main>
   );
 }

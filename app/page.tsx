@@ -74,10 +74,10 @@ export default function Home() {
     <div className="min-h-screen bg-redakia-bg-primary">
 
       {/* Section principale */}
-      <main className="max-w-7xl mx-auto px-6 py-16">
-        <div className="grid lg:grid-cols-2 gap-16 items-center">
+      <main className="max-w-7xl mx-auto px-6 py-4">
+        <div className="grid lg:grid-cols-2 gap-16 items-start">
           {/* Colonne gauche - Présentation */}
-          <div className="space-y-8">
+          <div className="space-y-8 flex flex-col justify-center">
             <div className="space-y-6">
               <div className="inline-flex items-center px-3 py-1.5 bg-redakia-accent-light rounded-full text-redakia-accent-dark font-medium text-sm">
                 <span className="w-2 h-2 bg-redakia-accent rounded-full mr-2"></span>
@@ -86,11 +86,11 @@ export default function Home() {
               
               <h1 className="text-4xl lg:text-5xl font-bold text-redakia-text-primary leading-tight">
                 Rédaction de bilans psychologiques
-                <span className="block text-redakia-primary">assistée par l'IA</span>
+                <span className="block text-redakia-primary">assistée</span>
         </h1>
               
               <p className="text-lg text-redakia-text-secondary leading-relaxed max-w-lg">
-                <strong>Redakia</strong> vous accompagne dans la rédaction de bilans psychologiques avec l'intelligence artificielle. 
+                <strong>Redakia</strong> vous accompagne dans la rédaction de bilans psychologiques. 
                 Optimisez votre temps de rédaction tout en conservant votre expertise professionnelle.
               </p>
             </div>
@@ -102,8 +102,8 @@ export default function Home() {
                 <div className="text-sm text-redakia-text-secondary">Gain de temps</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-redakia-primary">IA</div>
-                <div className="text-sm text-redakia-text-secondary">Spécialisée</div>
+                <div className="text-2xl font-bold text-redakia-primary">100%</div>
+                <div className="text-sm text-redakia-text-secondary">Professionnel</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-redakia-primary">24/7</div>
@@ -128,7 +128,7 @@ export default function Home() {
                   <Brain className="h-4 w-4 text-redakia-primary" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-redakia-text-primary text-sm">IA Spécialisée</h3>
+                  <h3 className="font-semibold text-redakia-text-primary text-sm">Assistance Spécialisée</h3>
                   <p className="text-xs text-redakia-text-secondary">Assistance rédactionnelle</p>
                 </div>
               </div>
@@ -148,7 +148,7 @@ export default function Home() {
                   <Shield className="h-4 w-4 text-redakia-primary" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-redakia-text-primary text-sm">Sécurité RGPD</h3>
+                  <h3 className="font-semibold text-redakia-text-primary text-sm">Sécurité et confidentialité</h3>
                   <p className="text-xs text-redakia-text-secondary">Respect des données</p>
                 </div>
               </div>
@@ -175,7 +175,7 @@ export default function Home() {
           </div>
 
           {/* Colonne droite - Formulaire d'authentification */}
-          <div className="redakia-card p-8">
+          <div className="redakia-card p-8 mt-8 flex flex-col justify-center">
             <div className="text-center mb-8">
               <h3 className="text-2xl font-semibold text-redakia-text-primary mb-2">
                 Accédez à votre espace
@@ -308,7 +308,7 @@ export default function Home() {
                 Gain de temps
               </h3>
               <p className="text-redakia-text-secondary">
-                Optimisez votre temps de rédaction grâce à l'assistance IA spécialisée en psychologie.
+                Optimisez votre temps de rédaction grâce à l'assistance spécialisée en psychologie.
               </p>
             </div>
 
@@ -332,7 +332,7 @@ export default function Home() {
                 Sécurité et confidentialité
               </h3>
               <p className="text-redakia-text-secondary">
-                Respect des standards RGPD et protection des données personnelles.
+                Protection des données personnelles et respect de la confidentialité.
         </p>
       </div>
           </div>
@@ -383,7 +383,6 @@ export default function Home() {
                 </div>
                 <div>
                   <h3 className="text-xl font-semibold text-redakia-text-primary">Redakia</h3>
-                  <p className="text-xs text-redakia-text-secondary font-medium">IA • Psychologie</p>
                 </div>
               </div>
               <p className="text-redakia-text-secondary max-w-md">

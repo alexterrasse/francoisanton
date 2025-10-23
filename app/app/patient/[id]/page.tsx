@@ -5,6 +5,9 @@ import { useRouter, useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/browser";
 import { User } from "@supabase/supabase-js";
 import { Loader2, ArrowLeft, Calendar, User as UserIcon, Plus, FileText } from "lucide-react";
+import Modal from '@/components/Modal';
+import ConfirmModal from '@/components/ConfirmModal';
+import { useModal } from '@/hooks/useModal';
 
 interface Patient {
   id: string;
@@ -34,6 +37,7 @@ export default function PatientDetailPage() {
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);
   const [showAddEvaluation, setShowAddEvaluation] = useState(false);
   const [selectedEvaluationType, setSelectedEvaluationType] = useState('WISC-V');
+  const { modal, confirmModal, showModal, showConfirm, closeModal, closeConfirmModal } = useModal();
 
   // Calculer l'âge chronologique précis (années, mois, jours)
   const calculateAge = (dateNaissance: string) => {
@@ -217,7 +221,43 @@ export default function PatientDetailPage() {
   };
 
   const handleNewProtocol = () => {
-    alert(`Fonctionnalité à venir : Créer un nouveau bilan pour ${patient?.prenom} ${patient?.nom}`);
+    showModal(
+      'Fonctionnalité à venir',
+      `Créer un nouveau bilan pour ${patient?.prenom} ${patient?.nom}`,
+      'info'
+    );
+  };
+
+  const handleDeleteEvaluation = async (evaluationId: string) => {
+    showConfirm(
+      'Supprimer l\'évaluation',
+      'Êtes-vous sûr de vouloir supprimer cette évaluation ? Cette action est irréversible.',
+      () => deleteEvaluation(evaluationId),
+      'danger'
+    );
+  };
+
+  const deleteEvaluation = async (evaluationId: string) => {
+
+    try {
+      const { error } = await supabase
+        .from('evaluations')
+        .delete()
+        .eq('id', evaluationId)
+        .eq('user_id', user.id);
+
+      if (error) {
+        console.error('Erreur lors de la suppression de l\'évaluation:', error);
+        showModal('Erreur', 'Erreur lors de la suppression de l\'évaluation', 'error');
+        return;
+      }
+
+      // Recharger la liste des évaluations
+      loadEvaluations();
+    } catch (error) {
+      console.error('Erreur lors de la suppression de l\'évaluation:', error);
+      showModal('Erreur', 'Erreur lors de la suppression de l\'évaluation', 'error');
+    }
   };
 
   // Écran de chargement principal (authentification)
@@ -416,12 +456,20 @@ export default function PatientDetailPage() {
                           </p>
                         </div>
                       </div>
-                      <button
-                        onClick={() => router.push(`/app/protocole/wisc/${patient.id}`)}
-                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors text-sm"
-                      >
-                        Compléter le protocole
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => router.push(`/app/protocole/wisc/${patient.id}`)}
+                          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors text-sm"
+                        >
+                          Compléter le protocole
+                        </button>
+                        <button
+                          onClick={() => handleDeleteEvaluation(evaluation.id)}
+                          className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md transition-colors text-sm"
+                        >
+                          Supprimer
+                        </button>
+                      </div>
             </div>
                   </div>
                 ))}
@@ -479,6 +527,25 @@ export default function PatientDetailPage() {
           )}
         </div>
       </div>
+      
+      {/* Modals */}
+      <Modal
+        isOpen={modal.isOpen}
+        onClose={closeModal}
+        title={modal.title}
+        type={modal.type}
+      >
+        <p>{modal.message}</p>
+      </Modal>
+      
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        onClose={closeConfirmModal}
+        onConfirm={confirmModal.onConfirm}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        type={confirmModal.type}
+      />
     </main>
   );
 }

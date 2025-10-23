@@ -3,9 +3,12 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/browser';
-import { ArrowLeft, Save, RotateCcw, User, Calendar, Brain, Eye, Zap, MemoryStick, Clock, FileText } from 'lucide-react';
+import { ArrowLeft, Save, RotateCcw, User, Calendar, Brain, Eye, Zap, MemoryStick, Clock, FileText, BarChart3 } from 'lucide-react';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import WISCCharts from '@/components/WISCCharts';
+import Modal from '@/components/Modal';
+import ConfirmModal from '@/components/ConfirmModal';
+import { useModal } from '@/hooks/useModal';
 
 interface Patient {
   id: string;
@@ -15,6 +18,10 @@ interface Patient {
 }
 
 interface WISCData {
+  // QIT
+  qit_score: number;
+  qit_analyse: string;
+  
   // ICV
   icv_score: number;
   icv_analyse: string;
@@ -107,7 +114,13 @@ export default function WISCProtocolPage() {
   const [suggestionSuccess, setSuggestionSuccess] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [qitInterpretable, setQitInterpretable] = useState(true);
+  const { modal, confirmModal, showModal, showConfirm, closeModal, closeConfirmModal } = useModal();
   const [wiscData, setWiscData] = useState<WISCData>({
+    // QIT
+    qit_score: 0,
+    qit_analyse: '',
+    
     // ICV
     icv_score: 0,
     icv_analyse: '',
@@ -394,7 +407,7 @@ export default function WISCProtocolPage() {
     console.log('WiscData:', wiscData);
     
     if (!patient || !user) {
-      alert('Erreur: Patient ou utilisateur non trouvé');
+      showModal('Erreur', 'Patient ou utilisateur non trouvé', 'error');
       return;
     }
     
@@ -416,7 +429,10 @@ export default function WISCProtocolPage() {
         },
         body: JSON.stringify({
           patient: patient,
-          wiscData: wiscData,
+          wiscData: {
+            ...wiscData,
+            qit_interpretable: qitInterpretable
+          },
           userId: user?.id,
           userPreferences: userPreferences || []
         }),
@@ -440,15 +456,15 @@ export default function WISCProtocolPage() {
           setBilanGenerated(bilanString);
         } else {
           console.error('Aucun bilan trouvé dans la réponse');
-          alert('Erreur: Aucun bilan généré');
+          showModal('Erreur', 'Aucun bilan généré', 'error');
         }
       } else {
         console.log('Erreur dans la réponse:', result);
-        alert('Erreur lors de la génération du bilan');
+        showModal('Erreur', 'Erreur lors de la génération du bilan', 'error');
       }
     } catch (error) {
       console.error('Erreur lors de la génération:', error);
-      alert('Erreur lors de la génération du bilan');
+      showModal('Erreur', 'Erreur lors de la génération du bilan', 'error');
     } finally {
       setSaving(false);
     }
@@ -485,7 +501,7 @@ export default function WISCProtocolPage() {
       
     } catch (error) {
       console.error('Erreur lors de la soumission de la suggestion:', error);
-      alert('Erreur lors de l\'enregistrement de votre suggestion');
+      showModal('Erreur', 'Erreur lors de l\'enregistrement de votre suggestion', 'error');
     } finally {
       setSubmittingSuggestion(false);
     }
@@ -517,7 +533,7 @@ export default function WISCProtocolPage() {
       
     } catch (error) {
       console.error('Erreur lors de la réinitialisation:', error);
-      alert('Erreur lors de la réinitialisation de l\'IA');
+      showModal('Erreur', 'Erreur lors de la réinitialisation de l\'IA', 'error');
     } finally {
       setResetting(false);
     }
@@ -638,7 +654,27 @@ export default function WISCProtocolPage() {
       <div className="max-w-6xl mx-auto px-6 py-8">
         <div className="space-y-8">
           
-          {/* Contexte de l'évaluation */}
+          {/* Encadré d'information WISC */}
+          <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
+            <div className="flex items-start space-x-3">
+              <div className="flex-shrink-0">
+                <div className="w-8 h-8 bg-yellow-100 rounded-lg flex items-center justify-center">
+                  <span className="text-yellow-600 font-bold text-sm">ℹ</span>
+                </div>
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-yellow-800 mb-2">
+                  Information importante
+                </h3>
+                <p className="text-yellow-700 text-sm leading-relaxed">
+                  <strong>Redakia n'effectue ni calcul automatique, ni analyse des points forts/faibles.</strong><br/>
+                  Il s'agit uniquement d'un outil de rédaction, basé sur les données saisies par le professionnel.
+                </p>
+              </div>
+            </div>
+          </div>
+          
+        {/* Contexte de l'évaluation */}
           <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
             <div className="flex items-center space-x-3">
               <div className="p-3 bg-indigo-100 rounded-xl">
@@ -654,6 +690,63 @@ export default function WISCProtocolPage() {
               className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all resize-none"
               placeholder="Contexte de l'évaluation : motif de consultation, circonstances de passation, observations générales sur l'attitude du patient, etc."
             />
+          </div>
+          
+          {/* QIT - Quotient Intellectuel Total */}
+          <div className={`bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6 transition-all duration-300 ${!qitInterpretable ? 'opacity-50 bg-gray-100' : ''}`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="p-3 bg-purple-100 rounded-xl">
+                  <BarChart3 className="h-6 w-6 text-purple-600" />
+                </div>
+                <h2 className="text-2xl font-bold text-gray-800">QIT (Quotient Intellectuel Total)</h2>
+              </div>
+              <button
+                onClick={() => setQitInterpretable(!qitInterpretable)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                  qitInterpretable 
+                    ? 'bg-orange-100 hover:bg-orange-200 text-orange-700 border border-orange-300' 
+                    : 'bg-green-100 hover:bg-green-200 text-green-700 border border-green-300'
+                }`}
+              >
+                {qitInterpretable ? 'Non interprétable' : 'Interprétable'}
+              </button>
+            </div>
+              
+            <div className="bg-purple-50 border border-purple-200 rounded-xl p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="text-lg font-semibold text-purple-800">Note globale calculée manuellement</h3>
+                  <p className="text-sm text-purple-600">Saisissez le QIT calculé selon les normes WISC-V</p>
+                </div>
+                <div className="flex items-center space-x-3">
+                  <span className="text-sm font-medium text-gray-700">Score QIT =</span>
+                <input
+                  type="number"
+                  min="40"
+                  max="160"
+                  value={wiscData.qit_score || ''}
+                  onChange={(e) => handleInputChange('qit_score', parseInt(e.target.value) || 0)}
+                  className={`w-24 px-4 py-3 text-center border-2 border-purple-200 rounded-xl focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all font-semibold text-lg ${!qitInterpretable ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                  placeholder="100"
+                  inputMode="numeric"
+                  disabled={!qitInterpretable}
+                />
+                </div>
+              </div>
+              
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-3">Analyse du QIT</label>
+                <textarea
+                  value={wiscData.qit_analyse}
+                  onChange={(e) => handleInputChange('qit_analyse', e.target.value)}
+                  rows={3}
+                  className={`w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all resize-none ${!qitInterpretable ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                  placeholder="Analyse qualitative du QIT (performance globale, cohérence, etc.)"
+                  disabled={!qitInterpretable}
+                />
+              </div>
+            </div>
           </div>
           
           {/* ICV */}
@@ -1452,7 +1545,7 @@ export default function WISCProtocolPage() {
                 <button
                   onClick={() => {
                     // TODO: Sauvegarder le bilan modifié
-                    alert('Fonctionnalité de sauvegarde à venir !');
+                    showModal('Fonctionnalité à venir', 'Sauvegarde du bilan modifié', 'info');
                   }}
                   className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg transition-colors"
                 >
@@ -1461,7 +1554,7 @@ export default function WISCProtocolPage() {
                 <button
                   onClick={() => {
                     // TODO: Exporter en PDF
-                    alert('Fonctionnalité d\'export PDF à venir !');
+                    showModal('Fonctionnalité à venir', 'Export PDF du bilan', 'info');
                   }}
                   className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded-lg transition-colors"
                 >
@@ -1538,106 +1631,110 @@ export default function WISCProtocolPage() {
                 </div>
               </div>
             )}
-
-            {/* Modal de confirmation pour réinitialiser l'IA */}
-            {showResetModal && (
-              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-                <div className="bg-white rounded-lg p-6 max-w-md mx-4">
-                  <div className="flex items-center space-x-3 mb-4">
-                    <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-                      <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                      </svg>
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-semibold text-gray-800">Réinitialiser l'IA</h3>
-                      <p className="text-sm text-gray-600">Cette action est irréversible</p>
-                    </div>
-                  </div>
-                  
-                  <div className="mb-6">
-                    <p className="text-gray-700 mb-3">
-                      Êtes-vous sûr de vouloir réinitialiser l'IA ? Cette action va :
-                    </p>
-                    <ul className="text-sm text-gray-600 space-y-1 ml-4">
-                      <li>• Supprimer toutes vos préférences personnalisées</li>
-                      <li>• Remettre l'IA à son état initial</li>
-                      <li>• Régénérer le bilan actuel avec le prompt de base</li>
-                    </ul>
-                  </div>
-                  
-                  <div className="flex space-x-3">
-                    <button
-                      onClick={() => setShowResetModal(false)}
-                      className="flex-1 bg-gray-100 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-200 transition-colors"
-                    >
-                      Annuler
-                    </button>
-                    <button
-                      onClick={handleResetAI}
-                      disabled={resetting}
-                      className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center space-x-2"
-                    >
-                      {resetting ? (
-                        <>
-                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                          <span>Réinitialisation...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Confirmer la réinitialisation</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
-
         </div>
       </div>
 
-      {/* Modal de confirmation de sauvegarde */}
-      {showSaveModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
-            <div className="p-6">
-              <div className="flex items-center mb-4">
-                <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center">
-                    <span className="text-orange-600 text-lg">⚠️</span>
-                  </div>
+      {/* Modal de confirmation pour réinitialiser l'IA */}
+      {showResetModal && (
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full border border-white/20">
+            <div className="p-8">
+              <div className="flex items-center mb-6">
+                <div className="w-12 h-12 bg-red-100 rounded-2xl flex items-center justify-center">
+                  <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                  </svg>
                 </div>
-                <div className="ml-3">
-                  <h3 className="text-lg font-medium text-gray-900">
-                    Modifications non sauvegardées
-                  </h3>
+                <div className="ml-4">
+                  <h3 className="text-xl font-semibold text-gray-900">Réinitialiser l'IA</h3>
+                  <p className="text-sm text-gray-600 mt-1">Cette action est irréversible</p>
                 </div>
               </div>
-              
+            
               <div className="mb-6">
-                <p className="text-sm text-gray-600">
-                  Vous avez des modifications non sauvegardées. Que souhaitez-vous faire ?
+                <p className="text-gray-700 mb-3">
+                  Êtes-vous sûr de vouloir réinitialiser l'IA ? Cette action va :
                 </p>
+                <ul className="text-sm text-gray-600 space-y-1 ml-4">
+                  <li>• Supprimer toutes vos préférences personnalisées</li>
+                  <li>• Remettre l'IA à son état initial</li>
+                  <li>• Régénérer le bilan actuel avec le prompt de base</li>
+                </ul>
               </div>
               
               <div className="flex space-x-3">
                 <button
-                  onClick={handleSaveAndContinue}
-                  className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
+                  onClick={() => setShowResetModal(false)}
+                  className="flex-1 bg-gray-100 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-200 transition-colors"
                 >
-                  Sauvegarder et continuer
+                  Annuler
+                </button>
+                <button
+                  onClick={handleResetAI}
+                  disabled={resetting}
+                  className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center justify-center space-x-2"
+                >
+                  {resetting ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                      <span>Réinitialisation...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Confirmer la réinitialisation</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmation de sauvegarde - Version moderne */}
+      {showSaveModal && (
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full border border-white/20">
+            <div className="p-8">
+              <div className="flex items-center mb-6">
+                <div className="flex-shrink-0">
+                  <div className="w-12 h-12 bg-orange-100 rounded-2xl flex items-center justify-center">
+                    <span className="text-orange-600 text-xl">⚠️</span>
+                  </div>
+                </div>
+                <div className="ml-4">
+                  <h3 className="text-xl font-semibold text-gray-900">
+                    Modifications non sauvegardées
+                  </h3>
+                  <p className="text-sm text-gray-600 mt-1">
+                    Vous avez des modifications non sauvegardées
+                  </p>
+                </div>
+              </div>
+              
+              <div className="mb-8">
+                <p className="text-gray-700 leading-relaxed">
+                  Que souhaitez-vous faire avec vos modifications en cours ?
+                </p>
+              </div>
+              
+              <div className="space-y-3">
+                <button
+                  onClick={handleSaveAndContinue}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl text-sm font-medium transition-all duration-200 shadow-lg hover:shadow-xl"
+                >
+                  💾 Sauvegarder et continuer
                 </button>
                 <button
                   onClick={handleDiscardAndContinue}
-                  className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm font-medium hover:bg-gray-400 transition-colors"
+                  className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 px-6 py-3 rounded-xl text-sm font-medium transition-all duration-200"
                 >
-                  Ignorer et continuer
+                  🗑️ Ignorer et continuer
                 </button>
                 <button
                   onClick={handleCancel}
-                  className="flex-1 bg-gray-100 text-gray-600 px-4 py-2 rounded-md text-sm font-medium hover:bg-gray-200 transition-colors"
+                  className="w-full bg-gray-50 hover:bg-gray-100 text-gray-600 px-6 py-3 rounded-xl text-sm font-medium transition-all duration-200"
                 >
                   Annuler
                 </button>
@@ -1646,6 +1743,25 @@ export default function WISCProtocolPage() {
           </div>
         </div>
       )}
+      
+      {/* Modals */}
+      <Modal
+        isOpen={modal.isOpen}
+        onClose={closeModal}
+        title={modal.title}
+        type={modal.type}
+      >
+        <p>{modal.message}</p>
+      </Modal>
+      
+      <ConfirmModal
+        isOpen={confirmModal.isOpen}
+        onClose={closeConfirmModal}
+        onConfirm={confirmModal.onConfirm}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        type={confirmModal.type}
+      />
     </div>
   );
 }

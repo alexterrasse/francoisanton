@@ -58,7 +58,6 @@ export default function Header() {
                 <span className="text-xl font-semibold text-redakia-text-primary">
                   Redakia
                 </span>
-                <p className="text-xs text-redakia-text-secondary font-medium">IA • Psychologie</p>
               </div>
             </Link>
             <div className="w-20 h-8 bg-redakia-gray-200 rounded animate-pulse"></div>
@@ -80,7 +79,6 @@ export default function Header() {
               <span className="text-xl font-semibold text-redakia-text-primary">
                 Redakia
               </span>
-              <p className="text-xs text-redakia-text-secondary font-medium">IA • Psychologie</p>
             </div>
           </Link>
           

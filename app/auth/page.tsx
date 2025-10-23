@@ -47,8 +47,20 @@ export default function AuthPage() {
         setSuccess("Connexion réussie !");
         setLoading(false);
         
-        // Redirection immédiate avec replace pour éviter le retour
-        window.location.replace("/app");
+        // Attendre que la session soit bien établie
+        setTimeout(async () => {
+          // Vérifier que la session est bien établie
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session) {
+            console.log('Session établie, redirection vers /app');
+            window.location.replace("/app");
+          } else {
+            console.log('Session non établie, nouvelle tentative...');
+            setTimeout(() => {
+              window.location.replace("/app");
+            }, 500);
+          }
+        }, 1500);
       }
     } catch (err) {
       setError("Une erreur s'est produite");

@@ -215,6 +215,7 @@ ${wiscData.conclusion || 'Contexte à intégrer selon les observations cliniques
 - IRF (Indice de Raisonnement Fluide): ${wiscData.irf_score}
 - IMT (Indice de Mémoire de Travail): ${wiscData.imt_score}
 - IVT (Indice de Vitesse de Traitement): ${wiscData.ivt_score}
+${wiscData.qit_score > 0 && wiscData.qit_interpretable ? `- QIT (Quotient Intellectuel Total): ${wiscData.qit_score}` : ''}
 
 **OBSERVATIONS:**
 - Similitudes: ${wiscData.icv_similitudes_obs}
@@ -269,7 +270,7 @@ Au subtest Code, qui évalue la vitesse de traitement et la coordination visuomo
 Au subtest Symboles, qui évalue l'identification et l'appariement visuels, sollicitant la vitesse de traitement, le contrôle inhibiteur et l'attention soutenue, ${wiscData.ivt_symbole_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 CONCLUSION
-L'évaluation psychologique réalisée ce jour met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués. ${wiscData.conclusion || 'Les résultats sont à interpréter en tenant compte du contexte clinique et des observations comportementales.'}
+L'évaluation psychologique réalisée ce jour met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués. ${wiscData.conclusion || 'Les résultats sont à interpréter en tenant compte du contexte clinique et des observations comportementales.'}${wiscData.qit_score > 0 && wiscData.qit_analyse && wiscData.qit_interpretable ? ` ${wiscData.qit_analyse}` : ''}
 
 Nous restons à la disposition de la famille et de l'ensemble des intervenants pour tout renseignement complémentaire.
 
@@ -297,10 +298,15 @@ Psychologue
    - 85-114 : "performance dans la moyenne" 
    - <85 : "performance en dessous de la moyenne"
 10. **REFORMULER** intelligemment au lieu de copier-coller :
-    - Intégrer le contexte d'évaluation dans l'introduction
-    - Relier les observations aux processus cognitifs
-    - Faire des liens entre les différents domaines évalués
-    - Synthétiser plutôt que juxtaposer les informations`;
+     - Intégrer le contexte d'évaluation dans l'introduction
+     - Relier les observations aux processus cognitifs
+     - Faire des liens entre les différents domaines évalués
+     - Synthétiser plutôt que juxtaposer les informations
+11. **GESTION DU QIT** :
+     - Si QIT > 0 ET qit_interpretable = true : inclure le score et intégrer l'analyse qualitative dans la conclusion
+     - Si QIT = 0 OU qit_interpretable = false : ne pas mentionner le QIT dans le rapport
+     - L'analyse qualitative du QIT doit être intégrée naturellement dans la conclusion, pas dans un paragraphe séparé
+     - Quand le QIT n'est pas interprétable, se concentrer uniquement sur les indices individuels`;
 
     console.log('Prompt complet généré:', prompt);
 
