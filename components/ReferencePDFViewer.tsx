@@ -123,7 +123,7 @@ export default function ReferencePDFViewer({ userId }: ReferencePDFViewerProps) 
 
       if (error) {
         console.error('❌ Erreur lors de la récupération du PDF:', error);
-        console.error('Détails de l\'erreur:', error.message, error.statusCode);
+        console.error('Détails de l\'erreur:', error.message);
         return;
       }
 

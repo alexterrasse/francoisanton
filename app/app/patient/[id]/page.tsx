@@ -238,6 +238,10 @@ export default function PatientDetailPage() {
   };
 
   const deleteEvaluation = async (evaluationId: string) => {
+    if (!user) {
+      console.error('Utilisateur non connecté');
+      return;
+    }
 
     try {
       const { error } = await supabase
@@ -333,68 +337,74 @@ export default function PatientDetailPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-gradient-to-br from-redakia-bg-primary to-blue-50">
+      <div className="max-w-7xl mx-auto py-12 px-6 sm:px-8 lg:px-10">
         <div className="px-4 py-6 sm:px-0">
           {/* En-tête */}
-          <div className="flex items-center gap-4 mb-8">
+          <div className="flex items-center gap-6 mb-12">
             <button
               onClick={() => router.push("/app")}
-              className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors"
+              className="group flex items-center gap-3 text-gray-600 hover:text-redakia-primary transition-colors duration-300"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-5 w-5 group-hover:-translate-x-1 transition-transform duration-300" />
               Retour
             </button>
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">
+              <h1 className="text-4xl font-bold text-redakia-text-primary">
                 {patient.prenom} {patient.nom}
               </h1>
-              <p className="text-gray-600">
+              <p className="text-lg text-redakia-text-secondary">
                 Dossier patient
               </p>
             </div>
           </div>
 
           {/* Informations du patient */}
-          <div className="bg-white shadow rounded-lg p-6 mb-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">
+          <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 mb-8">
+            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
               Informations personnelles
             </h2>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="flex items-center gap-3">
-                <UserIcon className="h-5 w-5 text-gray-400" />
+            <div className="grid gap-6 md:grid-cols-2">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-gradient-to-br from-blue-100 to-blue-200 rounded-2xl flex items-center justify-center">
+                  <UserIcon className="h-6 w-6 text-blue-600" />
+                </div>
                 <div>
-                  <p className="text-sm text-gray-500">Nom complet</p>
-                  <p className="font-medium text-gray-900">
+                  <p className="text-sm text-gray-500 font-medium">Nom complet</p>
+                  <p className="font-semibold text-gray-900 text-lg">
                     {patient.prenom} {patient.nom}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
-                <Calendar className="h-5 w-5 text-gray-400" />
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-gradient-to-br from-green-100 to-green-200 rounded-2xl flex items-center justify-center">
+                  <Calendar className="h-6 w-6 text-green-600" />
+                </div>
                 <div>
-                  <p className="text-sm text-gray-500">Date de naissance</p>
-                  <p className="font-medium text-gray-900">
+                  <p className="text-sm text-gray-500 font-medium">Date de naissance</p>
+                  <p className="font-semibold text-gray-900 text-lg">
                     {new Date(patient.date_naissance).toLocaleDateString('fr-FR')}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="h-5 w-5 flex items-center justify-center">
-                  <span className="text-lg">🎂</span>
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-gradient-to-br from-purple-100 to-purple-200 rounded-2xl flex items-center justify-center">
+                  <span className="text-2xl">🎂</span>
                 </div>
                 <div>
-                  <p className="text-sm text-gray-500">Âge</p>
-                  <p className="font-medium text-gray-900">
+                  <p className="text-sm text-gray-500 font-medium">Âge</p>
+                  <p className="font-semibold text-gray-900 text-lg">
                     {calculateAge(patient.date_naissance)} ans
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
-                <Calendar className="h-5 w-5 text-gray-400" />
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-gradient-to-br from-orange-100 to-orange-200 rounded-2xl flex items-center justify-center">
+                  <Calendar className="h-6 w-6 text-orange-600" />
+                </div>
                 <div>
-                  <p className="text-sm text-gray-500">Dossier créé le</p>
-                  <p className="font-medium text-gray-900">
+                  <p className="text-sm text-gray-500 font-medium">Dossier créé le</p>
+                  <p className="font-semibold text-gray-900 text-lg">
                     {new Date(patient.created_at).toLocaleDateString('fr-FR')}
                   </p>
                 </div>
@@ -403,17 +413,17 @@ export default function PatientDetailPage() {
           </div>
 
           {/* Section évaluations */}
-          <div className="bg-white shadow rounded-lg p-6">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-lg font-semibold text-gray-900">
+          <div className="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8">
+            <div className="flex justify-between items-center mb-8">
+              <h2 className="text-2xl font-bold text-redakia-text-primary">
                 Bilans et évaluations
-            </h2>
+              </h2>
               <button
                 onClick={() => setShowAddEvaluation(true)}
-                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md transition-colors text-sm font-medium flex items-center gap-2"
+                className="group bg-gradient-to-r from-green-500 to-green-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center gap-2"
               >
                 <Plus className="h-4 w-4" />
-                Ajouter une évaluation
+                <span>Ajouter une évaluation</span>
               </button>
             </div>
 

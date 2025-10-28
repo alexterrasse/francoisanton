@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Fond blanc -->
+  <rect width="64" height="64" fill="white"/>
+  
+  <!-- Icône des 3 pièces de puzzle - version haute résolution -->
+  <g transform="translate(8, 8)">
+    <!-- Pièce 1 - Bleu foncé (haut-gauche) -->
+    <path d="M16 4 L28 4 L28 16 L22 16 L22 22 L16 22 Z" fill="#1e3a8a"/>
+    
+    <!-- Pièce 2 - Teal (haut-droite) -->
+    <path d="M28 4 L40 4 L40 16 L34 16 L34 22 L28 22 Z" fill="#0d9488"/>
+    
+    <!-- Pièce 3 - Bleu moyen (bas) -->
+    <path d="M22 16 L34 16 L34 28 L28 28 L28 34 L22 34 Z" fill="#3b82f6"/>
+  </g>
+</svg>

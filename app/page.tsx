@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase/browser";
-import { Loader2, Eye, EyeOff, FileText, Users, Shield, ArrowRight, Puzzle, Brain, Clock, CheckCircle } from "lucide-react";
+import { Loader2, Eye, EyeOff, FileText, Brain, ArrowRight, Clock, CheckCircle, Shield } from "lucide-react";
 import Link from "next/link";
+import Logo from "@/components/Logo";
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<"login" | "signup">("login");
@@ -74,108 +75,56 @@ export default function Home() {
     <div className="min-h-screen bg-redakia-bg-primary">
 
       {/* Section principale */}
-      <main className="max-w-7xl mx-auto px-6 py-4">
-        <div className="grid lg:grid-cols-2 gap-16 items-start">
+      <main className="max-w-7xl mx-auto px-8 py-16">
+        <div className="grid lg:grid-cols-2 gap-20 items-center min-h-[calc(100vh-300px)]">
           {/* Colonne gauche - Présentation */}
-          <div className="space-y-8 flex flex-col justify-center">
-            <div className="space-y-6">
-              <div className="inline-flex items-center px-3 py-1.5 bg-redakia-accent-light rounded-full text-redakia-accent-dark font-medium text-sm">
-                <span className="w-2 h-2 bg-redakia-accent rounded-full mr-2"></span>
-                Maintenant en ligne sur redakia.com
-              </div>
-              
-              <h1 className="text-4xl lg:text-5xl font-bold text-redakia-text-primary leading-tight">
-                Rédaction de bilans psychologiques
-                <span className="block text-redakia-primary">assistée</span>
-        </h1>
-              
-              <p className="text-lg text-redakia-text-secondary leading-relaxed max-w-lg">
-                <strong>Redakia</strong> vous accompagne dans la rédaction de bilans psychologiques. 
-                Optimisez votre temps de rédaction tout en conservant votre expertise professionnelle.
-              </p>
-            </div>
+          <div className="space-y-12 flex flex-col justify-center">
+                   <div className="space-y-10">
+                     <div className="inline-flex items-center px-4 py-2 bg-gradient-to-r from-green-500/10 to-emerald-500/10 rounded-full text-green-700 font-semibold text-sm border border-green-500/20 shadow-sm">
+                       <span className="w-2 h-2 bg-green-500 rounded-full mr-3 animate-pulse"></span>
+                       Maintenant en ligne sur redakia.com
+                     </div>
+                     
+                     <h1 className="text-4xl lg:text-5xl font-bold text-redakia-text-primary leading-tight tracking-tight">
+                       Rédaction de bilans psychologiques
+                       <span className="block text-transparent bg-clip-text bg-gradient-to-r from-redakia-primary to-blue-600">assistée</span>
+                     </h1>
+                     
+                     <p className="text-lg text-redakia-text-secondary leading-relaxed max-w-xl">
+                       <strong className="text-redakia-primary">Redakia</strong> vous accompagne dans la rédaction de bilans psychologiques. 
+                       Utilisez votre temps de rédaction tout en recevant votre retraite professionnelle.
+                     </p>
+                   </div>
 
-            {/* Statistiques */}
-            <div className="grid grid-cols-3 gap-6 py-6">
-              <div className="text-center">
-                <div className="text-2xl font-bold text-redakia-primary">+80%</div>
-                <div className="text-sm text-redakia-text-secondary">Gain de temps</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-redakia-primary">100%</div>
-                <div className="text-sm text-redakia-text-secondary">Professionnel</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-redakia-primary">24/7</div>
-                <div className="text-sm text-redakia-text-secondary">Disponibilité</div>
-              </div>
-            </div>
+                   {/* Statistiques */}
+                   <div className="grid grid-cols-3 gap-8 py-10">
+                     <div className="bg-gradient-to-br from-redakia-primary/5 to-redakia-primary/10 rounded-xl p-4 text-center border border-redakia-primary/20 hover:shadow-lg transition-all duration-300 hover:scale-105">
+                       <div className="w-10 h-10 bg-redakia-primary/10 rounded-lg flex items-center justify-center mx-auto mb-3">
+                         <Clock className="h-5 w-5 text-redakia-primary" />
+                       </div>
+                       <div className="text-2xl font-bold text-redakia-primary mb-1">+80%</div>
+                       <div className="text-xs font-medium text-redakia-text-secondary">Gain de temps</div>
+                     </div>
+                     <div className="bg-gradient-to-br from-green-500/5 to-green-500/10 rounded-xl p-4 text-center border border-green-500/20 hover:shadow-lg transition-all duration-300 hover:scale-105">
+                       <div className="w-10 h-10 bg-green-500/10 rounded-lg flex items-center justify-center mx-auto mb-3">
+                         <CheckCircle className="h-5 w-5 text-green-600" />
+                       </div>
+                       <div className="text-2xl font-bold text-green-600 mb-1">100%</div>
+                       <div className="text-xs font-medium text-redakia-text-secondary">Professionnel</div>
+                     </div>
+                     <div className="bg-gradient-to-br from-blue-500/5 to-blue-500/10 rounded-xl p-4 text-center border border-blue-500/20 hover:shadow-lg transition-all duration-300 hover:scale-105">
+                       <div className="w-10 h-10 bg-blue-500/10 rounded-lg flex items-center justify-center mx-auto mb-3">
+                         <Shield className="h-5 w-5 text-blue-600" />
+                       </div>
+                       <div className="text-2xl font-bold text-blue-600 mb-1">24/7</div>
+                       <div className="text-xs font-medium text-redakia-text-secondary">Disponibilité</div>
+                     </div>
+                   </div>
 
-            {/* Fonctionnalités clés */}
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div className="flex items-start space-x-3 p-4 bg-redakia-bg-secondary rounded-xl border border-redakia-gray-200">
-                <div className="w-8 h-8 bg-redakia-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <FileText className="h-4 w-4 text-redakia-primary" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-redakia-text-primary text-sm">Protocoles WISC-V</h3>
-                  <p className="text-xs text-redakia-text-secondary">Aide à la rédaction</p>
-                </div>
-              </div>
-              
-              <div className="flex items-start space-x-3 p-4 bg-redakia-bg-secondary rounded-xl border border-redakia-gray-200">
-                <div className="w-8 h-8 bg-redakia-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <Brain className="h-4 w-4 text-redakia-primary" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-redakia-text-primary text-sm">Assistance Spécialisée</h3>
-                  <p className="text-xs text-redakia-text-secondary">Assistance rédactionnelle</p>
-                </div>
-              </div>
-              
-              <div className="flex items-start space-x-3 p-4 bg-redakia-bg-secondary rounded-xl border border-redakia-gray-200">
-                <div className="w-8 h-8 bg-redakia-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <Users className="h-4 w-4 text-redakia-primary" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-redakia-text-primary text-sm">Gestion Patients</h3>
-                  <p className="text-xs text-redakia-text-secondary">Base de données sécurisée</p>
-                </div>
-              </div>
-              
-              <div className="flex items-start space-x-3 p-4 bg-redakia-bg-secondary rounded-xl border border-redakia-gray-200">
-                <div className="w-8 h-8 bg-redakia-primary/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                  <Shield className="h-4 w-4 text-redakia-primary" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-redakia-text-primary text-sm">Sécurité et confidentialité</h3>
-                  <p className="text-xs text-redakia-text-secondary">Respect des données</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Avertissement professionnel */}
-            <div className="bg-redakia-warning-light border border-redakia-warning rounded-lg p-4 mb-6">
-              <p className="text-redakia-warning-dark text-sm font-medium">
-                <strong>Important :</strong> Redakia est un outil d'assistance à la rédaction. 
-                L'utilisateur reste seul responsable de l'interprétation clinique et de la validation professionnelle des bilans.
-              </p>
-            </div>
-
-            {/* CTA */}
-            <div className="pt-4">
-              <Link 
-                href="#signup" 
-                className="redakia-button-primary inline-flex items-center"
-              >
-                Commencer gratuitement
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </div>
           </div>
 
           {/* Colonne droite - Formulaire d'authentification */}
-          <div className="redakia-card p-8 mt-8 flex flex-col justify-center">
+          <div className="bg-white/80 backdrop-blur-sm rounded-3xl p-12 flex flex-col justify-center shadow-2xl border border-white/20">
             <div className="text-center mb-8">
               <h3 className="text-2xl font-semibold text-redakia-text-primary mb-2">
                 Accédez à votre espace
@@ -185,29 +134,29 @@ export default function Home() {
               </p>
             </div>
 
-            {/* Navigation par onglets */}
-            <div className="flex bg-redakia-gray-100 rounded-xl p-1 mb-6">
-              <button
-                onClick={() => setActiveTab("login")}
-                className={`flex-1 py-2 px-4 text-sm font-medium rounded-lg transition-all duration-200 ${
-                  activeTab === "login"
-                    ? "bg-redakia-bg-secondary text-redakia-primary shadow-sm"
-                    : "text-redakia-text-secondary hover:text-redakia-text-primary"
-                }`}
-              >
-                Connexion
-              </button>
-              <button
-                onClick={() => setActiveTab("signup")}
-                className={`flex-1 py-2 px-4 text-sm font-medium rounded-lg transition-all duration-200 ${
-                  activeTab === "signup"
-                    ? "bg-redakia-bg-secondary text-redakia-primary shadow-sm"
-                    : "text-redakia-text-secondary hover:text-redakia-text-primary"
-                }`}
-              >
-                Inscription
-              </button>
-            </div>
+                   {/* Navigation par onglets */}
+                   <div className="flex bg-gradient-to-r from-gray-100 to-gray-50 rounded-2xl p-1.5 mb-8 shadow-inner">
+                     <button
+                       onClick={() => setActiveTab("login")}
+                       className={`flex-1 py-3 px-6 text-sm font-semibold rounded-xl transition-all duration-300 ${
+                         activeTab === "login"
+                           ? "bg-white text-redakia-primary shadow-lg transform scale-105"
+                           : "text-gray-600 hover:text-gray-800 hover:bg-white/50"
+                       }`}
+                     >
+                       Connexion
+                     </button>
+                     <button
+                       onClick={() => setActiveTab("signup")}
+                       className={`flex-1 py-3 px-6 text-sm font-semibold rounded-xl transition-all duration-300 ${
+                         activeTab === "signup"
+                           ? "bg-white text-redakia-primary shadow-lg transform scale-105"
+                           : "text-gray-600 hover:text-gray-800 hover:bg-white/50"
+                       }`}
+                     >
+                       Inscription
+                     </button>
+                   </div>
 
             {/* Formulaire */}
             <form onSubmit={activeTab === "login" ? handleLogin : handleSignup} className="space-y-4">
@@ -262,19 +211,19 @@ export default function Home() {
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="redakia-button-primary w-full flex items-center justify-center space-x-2"
-              >
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>
-                  {loading 
-                    ? (activeTab === "login" ? "Connexion..." : "Création...")
-                    : (activeTab === "login" ? "Se connecter" : "Créer un compte")
-                  }
-                </span>
-              </button>
+                     <button
+                       type="submit"
+                       disabled={loading}
+                       className="group w-full bg-gradient-to-r from-redakia-primary to-blue-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center space-x-3"
+                     >
+                       {loading && <Loader2 className="h-5 w-5 animate-spin" />}
+                       <span className="text-lg">
+                         {loading 
+                           ? (activeTab === "login" ? "Connexion..." : "Création...")
+                           : (activeTab === "login" ? "Se connecter" : "Créer un compte")
+                         }
+                       </span>
+                     </button>
             </form>
 
             <div className="mt-6 text-center">
@@ -288,162 +237,26 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Section fonctionnalités */}
-        <section id="features" className="mt-24">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-redakia-text-primary mb-4">
-              Fonctionnalités professionnelles
-            </h2>
-            <p className="text-lg text-redakia-text-secondary max-w-2xl mx-auto">
-              Un outil d'assistance à la rédaction de bilans psychologiques, conçu pour accompagner les professionnels de santé mentale.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-8">
-            <div className="redakia-card p-6 text-center">
-              <div className="w-12 h-12 bg-redakia-primary/10 rounded-xl flex items-center justify-center mx-auto mb-4">
-                <Clock className="h-6 w-6 text-redakia-primary" />
-              </div>
-              <h3 className="text-lg font-semibold text-redakia-text-primary mb-2">
-                Gain de temps
-              </h3>
-              <p className="text-redakia-text-secondary">
-                Optimisez votre temps de rédaction grâce à l'assistance spécialisée en psychologie.
-              </p>
-            </div>
-
-            <div className="redakia-card p-6 text-center">
-              <div className="w-12 h-12 bg-redakia-primary/10 rounded-xl flex items-center justify-center mx-auto mb-4">
-                <CheckCircle className="h-6 w-6 text-redakia-primary" />
-              </div>
-              <h3 className="text-lg font-semibold text-redakia-text-primary mb-2">
-                Assistance professionnelle
-              </h3>
-              <p className="text-redakia-text-secondary">
-                Aide à la rédaction de bilans psychologiques dans le respect des standards professionnels.
-              </p>
-            </div>
-
-            <div className="redakia-card p-6 text-center">
-              <div className="w-12 h-12 bg-redakia-primary/10 rounded-xl flex items-center justify-center mx-auto mb-4">
-                <Shield className="h-6 w-6 text-redakia-primary" />
-              </div>
-              <h3 className="text-lg font-semibold text-redakia-text-primary mb-2">
-                Sécurité et confidentialité
-              </h3>
-              <p className="text-redakia-text-secondary">
-                Protection des données personnelles et respect de la confidentialité.
-        </p>
-      </div>
-          </div>
-        </section>
-
-        {/* Section d'information importante */}
-        <section className="mt-24">
-          <div className="redakia-card p-8">
-            <div className="text-center mb-6">
-              <h2 className="text-2xl font-bold text-redakia-text-primary mb-4">
-                Information importante
-              </h2>
-            </div>
-            <div className="grid md:grid-cols-2 gap-8">
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-redakia-text-primary">
-                  Nature de l'assistance
-                </h3>
-                <p className="text-redakia-text-secondary">
-                  Redakia fournit une assistance à la rédaction. Les textes générés ne constituent pas un avis médical, 
-                  une supervision clinique ou une validation automatique. L'utilisateur reste seul responsable de 
-                  l'interprétation clinique et de la validation professionnelle.
-                </p>
-              </div>
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-redakia-text-primary">
-                  Utilisation professionnelle
-                </h3>
-                <p className="text-redakia-text-secondary">
-                  La plateforme est exclusivement destinée aux professionnels de santé mentale dûment diplômés. 
-                  L'utilisation doit respecter les obligations déontologiques et les standards de la profession.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
     </main>
 
-      {/* Footer moderne */}
-      <footer className="bg-redakia-bg-secondary border-t border-redakia-gray-200 mt-24">
-        <div className="max-w-7xl mx-auto px-6 py-12">
-          <div className="grid md:grid-cols-4 gap-8">
-            {/* Logo et description */}
-            <div className="md:col-span-2">
-              <div className="flex items-center space-x-3 mb-4">
-                <div className="w-10 h-10 bg-redakia-primary rounded-xl flex items-center justify-center">
-                  <Puzzle className="h-6 w-6 text-white" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-semibold text-redakia-text-primary">Redakia</h3>
-                </div>
-              </div>
-              <p className="text-redakia-text-secondary max-w-md">
-                Plateforme d'aide à la rédaction de bilans psychologiques pour les professionnels de santé mentale.
-              </p>
+      {/* Footer compact */}
+      <footer className="bg-redakia-bg-secondary border-t border-redakia-gray-200 mt-8">
+        <div className="max-w-7xl mx-auto px-6 py-6">
+          <div className="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0">
+            <div className="flex items-center space-x-4">
+              <Logo variant="icon" size="sm" />
+              <span className="text-sm text-redakia-text-secondary">© 2024 Redakia. Tous droits réservés.</span>
             </div>
-
-            {/* Liens rapides */}
-            <div>
-              <h4 className="text-sm font-semibold text-redakia-text-primary mb-4">Liens rapides</h4>
-              <ul className="space-y-2">
-                <li>
-                  <Link href="#features" className="text-redakia-text-secondary hover:text-redakia-primary transition-colors text-sm">
-                    Fonctionnalités
-                  </Link>
-                </li>
-                <li>
-                  <Link href="#pricing" className="text-redakia-text-secondary hover:text-redakia-primary transition-colors text-sm">
-                    Tarifs
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/auth" className="text-redakia-text-secondary hover:text-redakia-primary transition-colors text-sm">
-                    Connexion
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            {/* Liens légaux */}
-            <div>
-              <h4 className="text-sm font-semibold text-redakia-text-primary mb-4">Légal</h4>
-              <ul className="space-y-2">
-                <li>
-                  <Link href="/conditions" className="text-redakia-text-secondary hover:text-redakia-primary transition-colors text-sm">
-                    Conditions d'utilisation
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/privacy" className="text-redakia-text-secondary hover:text-redakia-primary transition-colors text-sm">
-                    Politique de confidentialité
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/contact" className="text-redakia-text-secondary hover:text-redakia-primary transition-colors text-sm">
-                    Contact
-                  </Link>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Copyright */}
-          <div className="border-t border-redakia-gray-200 mt-8 pt-8">
-            <div className="flex flex-col md:flex-row justify-between items-center">
-              <p className="text-sm text-redakia-text-secondary">
-                © 2024 Redakia. Tous droits réservés.
-              </p>
-              <p className="text-sm text-redakia-text-secondary mt-2 md:mt-0">
-                Conçu pour les professionnels de santé mentale
-              </p>
+            <div className="flex items-center space-x-6">
+              <Link href="/conditions" className="text-xs text-redakia-text-secondary hover:text-redakia-primary transition-colors">
+                Conditions
+              </Link>
+              <Link href="/privacy" className="text-xs text-redakia-text-secondary hover:text-redakia-primary transition-colors">
+                Confidentialité
+              </Link>
+              <Link href="/contact" className="text-xs text-redakia-text-secondary hover:text-redakia-primary transition-colors">
+                Contact
+              </Link>
             </div>
           </div>
         </div>

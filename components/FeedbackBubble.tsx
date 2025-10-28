@@ -72,29 +72,29 @@ export default function FeedbackBubble({ userId }: FeedbackBubbleProps) {
         {!isOpen ? (
           <button
             onClick={() => setIsOpen(true)}
-            className="bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 group"
+            className="group bg-gradient-to-r from-redakia-primary to-blue-600 hover:from-redakia-primary-dark hover:to-blue-700 text-white p-4 rounded-2xl shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300"
             title="Envoyer un feedback"
           >
             <MessageCircle className="h-6 w-6" />
             <span className="sr-only">Feedback</span>
           </button>
         ) : (
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 w-80 max-w-[calc(100vw-3rem)]">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border border-white/20 w-80 max-w-[calc(100vw-3rem)]">
             <div className="p-6">
               {/* Header */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center space-x-2">
-                  <div className="p-2 bg-blue-100 rounded-lg">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center space-x-3">
+                  <div className="p-2 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl">
                     <Mail className="h-5 w-5 text-blue-600" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-900">Feedback</h3>
-                    <p className="text-sm text-gray-600">Partagez votre avis</p>
+                    <h3 className="text-lg font-bold text-redakia-text-primary">Feedback</h3>
+                    <p className="text-sm text-redakia-text-secondary">Partagez votre avis</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                  className="text-gray-400 hover:text-gray-600 transition-colors duration-300"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -111,9 +111,9 @@ export default function FeedbackBubble({ userId }: FeedbackBubbleProps) {
                   <p className="text-gray-600">Votre message a été envoyé avec succès.</p>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-6">
                   <div>
-                    <label htmlFor="feedback-message" className="block text-sm font-medium text-gray-700 mb-2">
+                    <label htmlFor="feedback-message" className="block text-sm font-semibold text-redakia-text-primary mb-3">
                       Votre message
                     </label>
                     <textarea
@@ -121,7 +121,7 @@ export default function FeedbackBubble({ userId }: FeedbackBubbleProps) {
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="Décrivez votre expérience, signalez un bug, ou partagez une suggestion..."
-                      className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                      className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 resize-none placeholder-gray-400"
                       rows={4}
                       required
                     />
@@ -131,14 +131,14 @@ export default function FeedbackBubble({ userId }: FeedbackBubbleProps) {
                     <button
                       type="button"
                       onClick={() => setIsOpen(false)}
-                      className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-xl text-sm font-medium transition-colors"
+                      className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-3 rounded-xl font-semibold transition-all duration-300"
                     >
                       Annuler
                     </button>
                     <button
                       type="submit"
                       disabled={!message.trim() || isSubmitting}
-                      className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors flex items-center justify-center space-x-2"
+                      className="flex-1 bg-gradient-to-r from-redakia-primary to-blue-600 hover:from-redakia-primary-dark hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center justify-center space-x-2"
                     >
                       {isSubmitting ? (
                         <>

@@ -47,6 +47,8 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: "/favicon-redakia.svg",
+    shortcut: "/favicon-redakia.svg",
+    apple: "/favicon-redakia.svg",
   },
 };
 
@@ -57,13 +59,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <Header />
-        {children}
-        <FeedbackBubble />
-      </body>
+             <body
+               className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+             >
+               <Header />
+               {children}
+               <FeedbackBubble />
+             </body>
     </html>
   );
 }

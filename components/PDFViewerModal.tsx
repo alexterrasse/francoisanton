@@ -183,7 +183,7 @@ export default function PDFViewerModal({ isOpen, onClose, pdfUrl, pdfName }: PDF
               <Document
                 file={pdfUrl}
                 onLoadSuccess={onDocumentLoadSuccess}
-                onLoadError={(error) => {
+                onLoadError={(error: any) => {
                   console.error('❌ Erreur lors du chargement du PDF:', error);
                   console.error('📄 URL du PDF:', pdfUrl);
                   console.error('🔍 Type d\'erreur:', error.name, error.message);
@@ -198,7 +198,7 @@ export default function PDFViewerModal({ isOpen, onClose, pdfUrl, pdfName }: PDF
                   pageNumber={pageNumber}
                   scale={scale}
                   className="border border-gray-300"
-                  onLoadError={(error) => {
+                  onLoadError={(error: any) => {
                     console.error('Erreur lors du chargement de la page:', error);
                   }}
                 />

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
+    "@stripe/stripe-js": "^8.1.0",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.75.0",
     "lucide-react": "^0.545.0",
@@ -23,6 +24,7 @@
     "react-hook-form": "^7.65.0",
     "react-pdf": "^10.2.0",
     "recharts": "^3.3.0",
+    "stripe": "^19.1.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {

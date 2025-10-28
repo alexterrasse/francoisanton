@@ -1,5 +1,8 @@
 "use client";
 
+// Marquer comme dynamique pour éviter le cache
+export const dynamic = 'force-dynamic';
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -7,11 +10,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase/browser";
 import { User } from "@supabase/supabase-js";
-import { Loader2, LogOut, Plus, User as UserIcon, Calendar, Clock, MoreVertical, Edit, Archive, Trash2, Upload, FileText, X } from "lucide-react";
+import { Loader2, LogOut, Plus, User as UserIcon, Calendar, Clock, MoreVertical, Edit, Archive, Trash2, Upload, FileText, X, Settings, Gift } from "lucide-react";
 import ReferencePDFViewer from "@/components/ReferencePDFViewer";
 import Modal from '@/components/Modal';
 import ConfirmModal from '@/components/ConfirmModal';
 import { useModal } from '@/hooks/useModal';
+import { useAccess } from '@/hooks/useAccess';
+import PaywallModal from '@/components/PaywallModal';
 
 // Schéma de validation pour le formulaire de patient
 const patientSchema = z.object({
@@ -34,6 +39,8 @@ export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const { hasAccess, isTester, isTesterValid, loading: accessLoading } = useAccess();
+  const [showPaywall, setShowPaywall] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [showModal, setShowModal] = useState(false);
@@ -213,6 +220,19 @@ export default function DashboardPage() {
     };
 
     checkAuth();
+  }, []);
+
+  // Vérifier l'accès une fois que l'authentification est chargée
+  useEffect(() => {
+    if (!loading && !accessLoading) {
+      if (!hasAccess) {
+        // Afficher la modal de paywall
+        setShowPaywall(true);
+      }
+    }
+  }, [loading, accessLoading, hasAccess]);
+
+  useEffect(() => {
 
     // Écouter les changements d'état
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -588,41 +608,74 @@ export default function DashboardPage() {
   }
 
          return (
-           <main className="min-h-screen bg-redakia-bg-primary">
-             <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+           <main className="min-h-screen bg-gradient-to-br from-redakia-bg-primary to-blue-50">
+             <div className="max-w-7xl mx-auto py-12 px-6 sm:px-8 lg:px-10">
                {/* En-tête professionnel */}
-               <div className="flex justify-between items-center mb-10">
-                 <div className="space-y-2">
-                   <h1 className="text-3xl font-bold text-redakia-text-primary">
+               <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-6 mb-12">
+                 <div className="space-y-4">
+                   <h1 className="text-4xl font-bold text-redakia-text-primary">
                      Dossiers patients
                    </h1>
                    <div className="text-redakia-text-secondary flex items-center">
-                     <div className="w-2 h-2 bg-redakia-success rounded-full mr-2"></div>
-                     Connecté en tant que <span className="font-medium text-redakia-primary ml-1">{user.email}</span>
+                     <div className="w-3 h-3 bg-green-500 rounded-full mr-3 animate-pulse"></div>
+                     <span>Connecté en tant que</span>
+                     <span className="font-semibold text-redakia-primary ml-2">{user.email}</span>
                    </div>
                  </div>
-                 <div className="flex items-center gap-3">
-                   <button
-                     onClick={() => setShowReferenceModal(true)}
-                     className="redakia-button-secondary"
-                   >
-                     <Upload className="h-4 w-4 mr-2" />
-                     Bilans de référence
-                   </button>
-                   <button
-                     onClick={() => router.push("/app/archives")}
-                     className="redakia-button-secondary"
-                   >
-                     <Archive className="h-4 w-4 mr-2" />
-                     Archives
-                   </button>
+                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 lg:flex-shrink-0">
+                   {/* Actions principales - Bouton principal */}
                    <button
                      onClick={() => setShowModal(true)}
-                     className="redakia-button-primary"
+                     className="group bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-bold text-base shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 justify-center w-full sm:w-auto"
                    >
-                     <Plus className="h-4 w-4 mr-2" />
-                     Nouveau dossier
+                     <Plus className="h-4 w-4" />
+                     <span>Nouveau dossier</span>
                    </button>
+                   
+                   {/* Actions secondaires - Groupe compact */}
+                   <div className="flex items-center gap-2 flex-wrap">
+                     {/* Boutons admin pour l'admin */}
+                     {user?.email === 'alexandreterrasse.france@gmail.com' && (
+                       <button
+                         onClick={() => router.push("/app/admin")}
+                         className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-purple-50 hover:text-purple-700"
+                         title="Administration"
+                       >
+                         <Settings className="h-4 w-4" />
+                         <span className="hidden sm:inline text-sm">Admin</span>
+                       </button>
+                     )}
+                     
+                     {/* Bouton compte */}
+                     <button
+                       onClick={() => router.push("/app/account")}
+                       className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-blue-50 hover:text-blue-700"
+                       title="Mon compte"
+                     >
+                       <UserIcon className="h-4 w-4" />
+                       <span className="hidden sm:inline text-sm">Compte</span>
+                     </button>
+                     
+                     {/* Bouton références */}
+                     <button
+                       onClick={() => setShowReferenceModal(true)}
+                       className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-green-50 hover:text-green-700"
+                       title="Bilans de référence"
+                     >
+                       <Upload className="h-4 w-4" />
+                       <span className="hidden sm:inline text-sm">Références</span>
+                     </button>
+                     
+                     {/* Bouton archives */}
+                     <button
+                       onClick={() => router.push("/app/archives")}
+                       className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-orange-50 hover:text-orange-700"
+                       title="Archives"
+                     >
+                       <Archive className="h-4 w-4" />
+                       <span className="hidden sm:inline text-sm">Archives</span>
+                     </button>
+                   </div>
                  </div>
           </div>
 
@@ -744,70 +797,70 @@ export default function DashboardPage() {
 
       {/* Modal de création de dossier */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-lg w-full p-8 border border-white/20">
+            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
               Nouveau dossier patient
             </h2>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
                   Nom *
                 </label>
                 <input
                   {...form.register("nom")}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
                   placeholder="Nom de famille"
                 />
                 {form.formState.errors.nom && (
-                  <p className="text-red-600 text-sm mt-1">
+                  <p className="text-red-600 text-sm mt-2 font-medium">
                     {form.formState.errors.nom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
                   Prénom *
                 </label>
                 <input
                   {...form.register("prenom")}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
                   placeholder="Prénom"
                 />
                 {form.formState.errors.prenom && (
-                  <p className="text-red-600 text-sm mt-1">
+                  <p className="text-red-600 text-sm mt-2 font-medium">
                     {form.formState.errors.prenom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
                   Date de naissance *
                 </label>
                 <input
                   type="date"
                   {...form.register("date_naissance")}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300"
                 />
                 {form.formState.errors.date_naissance && (
-                  <p className="text-red-600 text-sm mt-1">
+                  <p className="text-red-600 text-sm mt-2 font-medium">
                     {form.formState.errors.date_naissance.message}
                   </p>
                 )}
                 {form.watch("date_naissance") && (
-                  <p className="text-sm text-gray-600 mt-1">
+                  <p className="text-sm text-gray-600 mt-2 font-medium">
                     Âge : {calculateAge(form.watch("date_naissance"))} ans
                   </p>
                 )}
               </div>
 
-              <div className="flex gap-3 pt-4">
+              <div className="flex gap-4 pt-6">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+                  className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
                   disabled={creatingPatient}
                 >
                   Annuler
@@ -815,18 +868,18 @@ export default function DashboardPage() {
                 <button
                   type="submit"
                   disabled={creatingPatient}
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="group flex-1 bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2"
                 >
                   {creatingPatient ? (
                     <>
                       <Loader2 className="animate-spin h-4 w-4" />
-                      Création en cours...
+                      Création...
                     </>
                   ) : (
                     "Créer le dossier"
                   )}
                 </button>
-            </div>
+              </div>
             </form>
           </div>
         </div>
@@ -834,18 +887,18 @@ export default function DashboardPage() {
 
       {/* Modal de confirmation de suppression */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-md w-full p-8 border border-white/20">
+            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
               Confirmer la suppression
             </h2>
-            <p className="text-gray-600 mb-6">
+            <p className="text-gray-600 mb-8">
               Êtes-vous sûr de vouloir supprimer ce dossier patient ? Cette action est irréversible.
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-4">
               <button
                 onClick={() => setShowDeleteConfirm(null)}
-                className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+                className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
                 disabled={deletingPatient}
               >
                 Annuler
@@ -853,7 +906,7 @@ export default function DashboardPage() {
               <button
                 onClick={() => handleDeletePatient(showDeleteConfirm)}
                 disabled={deletingPatient}
-                className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="group flex-1 bg-gradient-to-r from-red-500 to-red-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2"
               >
                 {deletingPatient ? (
                   <>
@@ -871,25 +924,25 @@ export default function DashboardPage() {
 
       {/* Modal de confirmation d'archivage */}
       {showArchiveConfirm && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-md w-full p-8 border border-white/20">
+            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
               Confirmer l'archivage
             </h2>
-            <p className="text-gray-600 mb-6">
+            <p className="text-gray-600 mb-8">
               Êtes-vous sûr de vouloir archiver le dossier de <strong>{showArchiveConfirm.prenom} {showArchiveConfirm.nom}</strong> ? 
               Le dossier sera déplacé vers les archives et ne sera plus visible dans la liste principale.
             </p>
-            <div className="flex gap-3">
+            <div className="flex gap-4">
               <button
                 onClick={() => setShowArchiveConfirm(null)}
-                className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+                className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
               >
                 Annuler
               </button>
               <button
                 onClick={confirmArchivePatient}
-                className="flex-1 bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md transition-colors flex items-center justify-center gap-2"
+                className="group flex-1 bg-gradient-to-r from-orange-500 to-orange-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center justify-center gap-2"
               >
                 <Archive className="h-4 w-4" />
                 Archiver
@@ -901,70 +954,70 @@ export default function DashboardPage() {
 
       {/* Modal d'édition */}
       {editingPatient && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full p-6 border border-white/20">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
+          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-lg w-full p-8 border border-white/20">
+            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
               Modifier le dossier
             </h2>
-            <form onSubmit={editForm.handleSubmit(onEditSubmit)} className="space-y-4">
+            <form onSubmit={editForm.handleSubmit(onEditSubmit)} className="space-y-6">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
                   Nom *
                 </label>
                 <input
                   {...editForm.register("nom")}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
                   placeholder="Nom de famille"
                 />
                 {editForm.formState.errors.nom && (
-                  <p className="text-red-600 text-sm mt-1">
+                  <p className="text-red-600 text-sm mt-2 font-medium">
                     {editForm.formState.errors.nom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
                   Prénom *
                 </label>
                 <input
                   {...editForm.register("prenom")}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
                   placeholder="Prénom"
                 />
                 {editForm.formState.errors.prenom && (
-                  <p className="text-red-600 text-sm mt-1">
+                  <p className="text-red-600 text-sm mt-2 font-medium">
                     {editForm.formState.errors.prenom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
                   Date de naissance *
                 </label>
                 <input
                   type="date"
                   {...editForm.register("date_naissance")}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300"
                 />
                 {editForm.formState.errors.date_naissance && (
-                  <p className="text-red-600 text-sm mt-1">
+                  <p className="text-red-600 text-sm mt-2 font-medium">
                     {editForm.formState.errors.date_naissance.message}
                   </p>
                 )}
                 {editForm.watch("date_naissance") && (
-                  <p className="text-sm text-gray-600 mt-1">
+                  <p className="text-sm text-gray-600 mt-2 font-medium">
                     Âge : {calculateAge(editForm.watch("date_naissance"))}
                   </p>
                 )}
               </div>
 
-              <div className="flex gap-3 pt-4">
+              <div className="flex gap-4 pt-6">
                 <button
                   type="button"
                   onClick={() => setEditingPatient(null)}
-                  className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-50 transition-colors"
+                  className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
                   disabled={updatingPatient}
                 >
                   Annuler
@@ -972,7 +1025,7 @@ export default function DashboardPage() {
                 <button
                   type="submit"
                   disabled={updatingPatient}
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="group flex-1 bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2"
                 >
                   {updatingPatient ? (
                     <>
@@ -985,8 +1038,8 @@ export default function DashboardPage() {
                 </button>
               </div>
             </form>
+          </div>
         </div>
-      </div>
       )}
 
       {/* Modal d'upload de bilans de référence */}
@@ -1119,6 +1172,20 @@ export default function DashboardPage() {
         </div>
       )}
       
+      {/* Paywall Modal */}
+      <PaywallModal
+        isOpen={showPaywall}
+        onClose={() => {}} // Non fermable
+        onSubscriptionSuccess={() => {
+          setShowPaywall(false);
+          window.location.reload(); // Recharger pour mettre à jour l'accès
+        }}
+        onTesterSuccess={() => {
+          setShowPaywall(false);
+          window.location.reload(); // Recharger pour mettre à jour l'accès
+        }}
+      />
+
       {/* Modals */}
       <Modal
         isOpen={modal.isOpen}

@@ -1,16 +1,16 @@
-<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
-  <!-- Pièce de puzzle (base) -->
-  <rect x="6" y="8" width="8" height="5" rx="1" fill="#D4AF37"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Fond blanc pour contraste -->
+  <rect width="32" height="32" fill="white" rx="4"/>
   
-  <!-- Protrusion droite de la pièce de puzzle -->
-  <rect x="13" y="9" width="2.5" height="3" rx="1.25" fill="#D4AF37"/>
-  
-  <!-- Encoche gauche de la pièce de puzzle -->
-  <rect x="5" y="10" width="1.5" height="1.5" rx="0.75" fill="#1a1a1a"/>
-  
-  <!-- Plume/Feuille stylisée -->
-  <path d="M13 10 C14 9, 17 8, 19 10 C20 11, 21 12, 20 13 C18 12, 16 11, 14 10.5 C13.5 10.3, 13.2 10.2, 13 10 Z" fill="#D4AF37"/>
-  
-  <!-- Étoile (4 branches) -->
-  <path d="M11 5.5 L12 7 L14 7 L12.5 8 L13 9.5 L11 8.5 L9 9.5 L9.5 8 L8 7 L10 7 Z" fill="#D4AF37"/>
+  <!-- Icône des 3 pièces de puzzle - version ULTRA VISIBLE -->
+  <g transform="translate(2, 2)">
+    <!-- Pièce 1 - Bleu foncé (haut-gauche) avec ombre -->
+    <path d="M8 2 L16 2 L16 10 L12 10 L12 14 L8 14 Z" fill="#1e3a8a" stroke="#0f172a" stroke-width="0.5"/>
+    
+    <!-- Pièce 2 - Teal (haut-droite) avec ombre -->
+    <path d="M16 2 L24 2 L24 10 L20 10 L20 14 L16 14 Z" fill="#0d9488" stroke="#0f172a" stroke-width="0.5"/>
+    
+    <!-- Pièce 3 - Bleu moyen (bas) avec ombre -->
+    <path d="M12 10 L20 10 L20 18 L16 18 L16 22 L12 22 Z" fill="#3b82f6" stroke="#0f172a" stroke-width="0.5"/>
+  </g>
 </svg>
