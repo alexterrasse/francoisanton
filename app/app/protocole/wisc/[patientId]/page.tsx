@@ -1,14 +1,68 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/browser';
-import { ArrowLeft, Save, RotateCcw, User, Calendar, Brain, Eye, Zap, MemoryStick, Clock, FileText, BarChart3 } from 'lucide-react';
+import { ArrowLeft, Save, RotateCcw, User, Calendar, Brain, Eye, Zap, MemoryStick, Clock, FileText, BarChart3, Sparkles, Loader2 } from 'lucide-react';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import WISCCharts from '@/components/WISCCharts';
+import WISCAnalysis from '@/components/WISCAnalysis';
 import Modal from '@/components/Modal';
-import ConfirmModal from '@/components/ConfirmModal';
+import UnifiedConfirmModal from '@/components/UnifiedConfirmModal';
 import { useModal } from '@/hooks/useModal';
+import { convertWISCDataToProfile, type WISCData as WISCDataType } from '@/lib/wisc/utils';
+import type { WiscProfile } from '@/lib/wisc/types';
+
+const TOTAL_PROGRESS_DURATION = 90_000;
+
+const PROGRESS_SCHEDULE = [
+  { time: 0, value: 0 },
+  { time: 5_000, value: 3 },
+  { time: 10_000, value: 6 },
+  { time: 15_000, value: 10 },
+  { time: 20_000, value: 17 },
+  { time: 23_000, value: 19 },
+  { time: 25_000, value: 24 },
+  { time: 30_000, value: 31 },
+  { time: 33_000, value: 33 },
+  { time: 35_000, value: 37 },
+  { time: 40_000, value: 44 },
+  { time: 45_000, value: 51 },
+  { time: 48_000, value: 53 },
+  { time: 52_000, value: 58 },
+  { time: 55_000, value: 65 },
+  { time: 60_000, value: 72 },
+  { time: 64_000, value: 74 },
+  { time: 65_000, value: 78 },
+  { time: 70_000, value: 85 },
+  { time: 75_000, value: 92 },
+  { time: 78_000, value: 94 },
+  { time: 80_000, value: 96 },
+  { time: 85_000, value: 98 },
+  { time: 90_000, value: 99 },
+];
+
+const getScheduledProgress = (elapsedMs: number) => {
+  if (elapsedMs <= PROGRESS_SCHEDULE[0].time) {
+    return PROGRESS_SCHEDULE[0].value;
+  }
+  if (elapsedMs >= PROGRESS_SCHEDULE[PROGRESS_SCHEDULE.length - 1].time) {
+    return PROGRESS_SCHEDULE[PROGRESS_SCHEDULE.length - 1].value;
+  }
+
+  for (let i = 1; i < PROGRESS_SCHEDULE.length; i += 1) {
+    const current = PROGRESS_SCHEDULE[i];
+    const previous = PROGRESS_SCHEDULE[i - 1];
+    if (elapsedMs <= current.time) {
+      const segmentDuration = current.time - previous.time || 1;
+      const segmentProgress = current.value - previous.value;
+      const segmentElapsed = elapsedMs - previous.time;
+      const ratio = segmentElapsed / segmentDuration;
+      return previous.value + segmentProgress * ratio;
+    }
+  }
+  return PROGRESS_SCHEDULE[PROGRESS_SCHEDULE.length - 1].value;
+};
 
 interface Patient {
   id: string;
@@ -17,7 +71,7 @@ interface Patient {
   date_naissance: string;
 }
 
-interface WISCData {
+interface WISCDataLocal {
   // QIT
   qit_score: number;
   qit_analyse: string;
@@ -102,6 +156,7 @@ export default function WISCProtocolPage() {
   const [saving, setSaving] = useState(false);
   const [bilanGenerated, setBilanGenerated] = useState<string | null>(null);
   const [editingBilan, setEditingBilan] = useState(false);
+  const [computedProfile, setComputedProfile] = useState<WiscProfile | null>(null);
   const [autoSaving, setAutoSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -114,9 +169,53 @@ export default function WISCProtocolPage() {
   const [suggestionSuccess, setSuggestionSuccess] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [showProgressBar, setShowProgressBar] = useState(false);
+  const [loadingProgress, setLoadingProgress] = useState(0);
+  const [etaSeconds, setEtaSeconds] = useState(0);
+  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const progressTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startTimeRef = useRef<number | null>(null);
+  const wasSavingRef = useRef(false);
+  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const processingSteps = useMemo(
+    () => [
+      'Initialisation du moteur de rédaction…',
+      'Préparation des données patient…',
+      'Lecture des résultats bruts WISC-V…',
+      'Validation des scores saisis…',
+      'Contrôle des sous-tests et des notes standard…',
+      'Analyse des zones de performance (supérieur, moyen, faible)…',
+      'Détection des forces absolues…',
+      'Détection des forces relatives…',
+      'Repérage des faiblesses marquées…',
+      'Mesure des écarts inter-indices…',
+      'Tests d’homogénéité du profil cognitif…',
+      'Évaluation de l’interprétabilité du QIT…',
+      'Consolidation des observations cliniques…',
+      'Analyse des comportements durant la passation…',
+      'Recherche des tendances attentionnelles et motivationnelles…',
+      'Alignement des données avec les normes françaises…',
+      'Construction de la trame narrative du rapport…',
+      'Rédaction des sections Contexte et Méthodologie…',
+      'Rédaction de l’analyse des indices principaux…',
+      'Rédaction de l’analyse des sous-tests détaillés…',
+      'Synthèse des forces et faiblesses principales…',
+      'Formulation des recommandations cliniques…',
+      'Relecture stylistique et harmonisation du ton…',
+      'Vérification finale et préparation du rapport…',
+    ],
+    [],
+  );
+  const formatEta = (seconds: number) => {
+    const clamped = Math.max(0, seconds);
+    const minutes = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+  const shouldShowFinalSpinner = saving && showProgressBar && etaSeconds === 0;
   const [qitInterpretable, setQitInterpretable] = useState(true);
   const { modal, confirmModal, showModal, showConfirm, closeModal, closeConfirmModal } = useModal();
-  const [wiscData, setWiscData] = useState<WISCData>({
+  const [wiscData, setWiscData] = useState<WISCDataLocal>({
     // QIT
     qit_score: 0,
     qit_analyse: '',
@@ -232,6 +331,93 @@ export default function WISCProtocolPage() {
   //   return () => clearTimeout(timeoutId);
   // }, [wiscData, patient, user]);
 
+useEffect(() => {
+  const clearProgressInterval = () => {
+    if (progressIntervalRef.current) {
+      clearInterval(progressIntervalRef.current);
+      progressIntervalRef.current = null;
+    }
+  };
+
+  const clearProgressTimeout = () => {
+    if (progressTimeoutRef.current) {
+      clearTimeout(progressTimeoutRef.current);
+      progressTimeoutRef.current = null;
+    }
+  };
+
+  if (saving) {
+    wasSavingRef.current = true;
+    startTimeRef.current = Date.now();
+    setShowProgressBar(true);
+    setLoadingProgress(0);
+    setCurrentStepIndex(0);
+    setEtaSeconds(Math.ceil(TOTAL_PROGRESS_DURATION / 1000));
+
+    clearProgressTimeout();
+    clearProgressInterval();
+
+    let tick = 0;
+    const updateInterval = 1000;
+
+    progressIntervalRef.current = setInterval(() => {
+      if (!startTimeRef.current) {
+        return;
+      }
+
+      const now = Date.now();
+      const elapsed = now - startTimeRef.current;
+      const clampedElapsed = Math.min(elapsed, TOTAL_PROGRESS_DURATION);
+      const baseProgress = getScheduledProgress(clampedElapsed);
+      const irregularWave = Math.sin(clampedElapsed / 7000 + tick * 0.25) + Math.cos(clampedElapsed / 4300 + tick * 0.35);
+      const randomNudge = (Math.random() - 0.5) * 0.25;
+      let targetProgress = baseProgress + irregularWave * 0.4 + randomNudge;
+      if (targetProgress < baseProgress) {
+        targetProgress = baseProgress;
+      }
+      targetProgress = Math.min(targetProgress, baseProgress + 1.3, 97);
+
+      setLoadingProgress((previous) => {
+        const minAdvance = previous + 0.02;
+        const easedTarget = previous + (targetProgress - previous) * 0.45;
+        const candidate = Math.max(minAdvance, easedTarget);
+        const next = Math.min(targetProgress, Math.max(baseProgress, candidate));
+        return Math.min(next, 97);
+      });
+
+      const ratio = clampedElapsed / TOTAL_PROGRESS_DURATION;
+      const stepIndex = Math.min(processingSteps.length - 1, Math.floor(ratio * processingSteps.length));
+      setCurrentStepIndex(stepIndex);
+      setEtaSeconds(Math.max(0, Math.ceil((TOTAL_PROGRESS_DURATION - clampedElapsed) / 1000)));
+      tick += 1;
+    }, updateInterval);
+  } else {
+    clearProgressInterval();
+    clearProgressTimeout();
+    setEtaSeconds(0);
+    startTimeRef.current = null;
+
+    if (wasSavingRef.current) {
+      setLoadingProgress(100);
+      setCurrentStepIndex(processingSteps.length - 1);
+      progressTimeoutRef.current = setTimeout(() => {
+        setShowProgressBar(false);
+        setLoadingProgress(0);
+        wasSavingRef.current = false;
+        setCurrentStepIndex(0);
+        progressTimeoutRef.current = null;
+      }, 700);
+    } else {
+      setShowProgressBar(false);
+    }
+  }
+
+  return () => {
+    clearProgressInterval();
+    clearProgressTimeout();
+  };
+}, [saving, processingSteps.length]);
+
   const loadPatient = async () => {
     try {
       const { data: { user: currentUser } } = await supabase.auth.getUser();
@@ -265,12 +451,35 @@ export default function WISCProtocolPage() {
     }
   };
 
-  const handleInputChange = (field: keyof WISCData, value: string | number | boolean) => {
+  const handleInputChange = (field: keyof WISCDataLocal, value: string | number | boolean) => {
     setWiscData(prev => ({
       ...prev,
       [field]: value
     }));
     setHasUnsavedChanges(true);
+  };
+
+  // Gestion spécifique pour les inputs numériques (évite les conversions intempestives)
+  const handleNumberInputChange = (field: keyof WISCDataLocal, e: React.ChangeEvent<HTMLInputElement>) => {
+    const inputValue = e.target.value;
+    
+    // Si la valeur est vide, mettre 0
+    if (inputValue === '' || inputValue === null || inputValue === undefined) {
+      handleInputChange(field, 0);
+      return;
+    }
+    
+    // Permettre les valeurs partiellement tapées (ex: "1", "12", "123")
+    // Ne convertir en nombre que si c'est un nombre valide
+    const numValue = parseInt(inputValue, 10);
+    
+    // Vérifier si c'est un nombre valide ET que la chaîne correspond exactement au nombre
+    // (cela évite les problèmes avec les valeurs comme "12e" qui passent parseInt)
+    if (!isNaN(numValue) && inputValue === numValue.toString()) {
+      handleInputChange(field, numValue);
+    }
+    // Si ce n'est pas encore un nombre valide complet, ne rien faire
+    // Cela permet à l'utilisateur de continuer à taper sans interruption
   };
 
   // Sauvegarde automatique des brouillons
@@ -355,6 +564,84 @@ export default function WISCProtocolPage() {
     setPendingAction(null);
   };
 
+  // Normaliser les données WISC pour s'assurer que tous les champs sont définis
+  const normalizeWiscData = (data: any): WISCDataLocal => {
+    return {
+      // QIT
+      qit_score: data?.qit_score ?? 0,
+      qit_analyse: data?.qit_analyse ?? '',
+      
+      // ICV
+      icv_score: data?.icv_score ?? 0,
+      icv_analyse: data?.icv_analyse ?? '',
+      icv_similitudes_ns: data?.icv_similitudes_ns ?? 0,
+      icv_similitudes_obs: data?.icv_similitudes_obs ?? '',
+      icv_vocabulaire_ns: data?.icv_vocabulaire_ns ?? 0,
+      icv_vocabulaire_obs: data?.icv_vocabulaire_obs ?? '',
+      
+      // ICV - Subtests complémentaires (IMPORTANT: toujours définir les booléens)
+      icv_comprehension_enabled: data?.icv_comprehension_enabled ?? false,
+      icv_comprehension_ns: data?.icv_comprehension_ns ?? 0,
+      icv_comprehension_obs: data?.icv_comprehension_obs ?? '',
+      icv_information_enabled: data?.icv_information_enabled ?? false,
+      icv_information_ns: data?.icv_information_ns ?? 0,
+      icv_information_obs: data?.icv_information_obs ?? '',
+      
+      // IVS
+      ivs_score: data?.ivs_score ?? 0,
+      ivs_analyse: data?.ivs_analyse ?? '',
+      ivs_cubes_ns: data?.ivs_cubes_ns ?? 0,
+      ivs_cubes_obs: data?.ivs_cubes_obs ?? '',
+      ivs_puzzles_ns: data?.ivs_puzzles_ns ?? 0,
+      ivs_puzzles_obs: data?.ivs_puzzles_obs ?? '',
+      
+      // IRF
+      irf_score: data?.irf_score ?? 0,
+      irf_analyse: data?.irf_analyse ?? '',
+      irf_matrices_ns: data?.irf_matrices_ns ?? 0,
+      irf_matrices_obs: data?.irf_matrices_obs ?? '',
+      irf_balances_ns: data?.irf_balances_ns ?? 0,
+      irf_balances_obs: data?.irf_balances_obs ?? '',
+      
+      // IRF - Subtests complémentaires (IMPORTANT: toujours définir les booléens)
+      irf_arithmetique_enabled: data?.irf_arithmetique_enabled ?? false,
+      irf_arithmetique_ns: data?.irf_arithmetique_ns ?? 0,
+      irf_arithmetique_obs: data?.irf_arithmetique_obs ?? '',
+      
+      // IMT
+      imt_score: data?.imt_score ?? 0,
+      imt_analyse: data?.imt_analyse ?? '',
+      imt_chiffres_ns: data?.imt_chiffres_ns ?? 0,
+      imt_chiffres_direct: data?.imt_chiffres_direct ?? 0,
+      imt_chiffres_inverse: data?.imt_chiffres_inverse ?? 0,
+      imt_chiffres_croissant: data?.imt_chiffres_croissant ?? 0,
+      imt_chiffres_obs: data?.imt_chiffres_obs ?? '',
+      imt_images_ns: data?.imt_images_ns ?? 0,
+      imt_images_obs: data?.imt_images_obs ?? '',
+      
+      // IMT - Subtests complémentaires (IMPORTANT: toujours définir les booléens)
+      imt_lettres_chiffres_enabled: data?.imt_lettres_chiffres_enabled ?? false,
+      imt_lettres_chiffres_ns: data?.imt_lettres_chiffres_ns ?? 0,
+      imt_lettres_chiffres_obs: data?.imt_lettres_chiffres_obs ?? '',
+      
+      // IVT
+      ivt_score: data?.ivt_score ?? 0,
+      ivt_analyse: data?.ivt_analyse ?? '',
+      ivt_code_ns: data?.ivt_code_ns ?? 0,
+      ivt_code_obs: data?.ivt_code_obs ?? '',
+      ivt_symbole_ns: data?.ivt_symbole_ns ?? 0,
+      ivt_symbole_obs: data?.ivt_symbole_obs ?? '',
+      
+      // IVT - Subtests complémentaires (IMPORTANT: toujours définir les booléens)
+      ivt_barrages_enabled: data?.ivt_barrages_enabled ?? false,
+      ivt_barrages_ns: data?.ivt_barrages_ns ?? 0,
+      ivt_barrages_obs: data?.ivt_barrages_obs ?? '',
+      
+      // Conclusion
+      conclusion: data?.conclusion ?? ''
+    };
+  };
+
   // Charger un brouillon existant
   const loadDraft = async () => {
     if (!user || !patient) return;
@@ -368,7 +655,9 @@ export default function WISCProtocolPage() {
     if (localDraft) {
       try {
         const parsed = JSON.parse(localDraft);
-        setWiscData(parsed.data);
+        // Normaliser les données pour s'assurer que tous les champs sont définis
+        const normalizedData = normalizeWiscData(parsed.data);
+        setWiscData(normalizedData);
         setLastSaved(new Date(parsed.timestamp));
         console.log('Brouillon chargé depuis localStorage:', parsed.timestamp);
         return; // Pas besoin d'essayer Supabase
@@ -389,7 +678,9 @@ export default function WISCProtocolPage() {
       console.log('Résultat du chargement Supabase:', { data, error });
 
       if (data && data.length > 0 && !error) {
-        setWiscData(data[0].data);
+        // Normaliser les données pour s'assurer que tous les champs sont définis
+        const normalizedData = normalizeWiscData(data[0].data);
+        setWiscData(normalizedData);
         setLastSaved(new Date(data[0].updated_at));
         console.log('Brouillon chargé depuis Supabase:', data[0].updated_at);
       } else {
@@ -454,6 +745,63 @@ export default function WISCProtocolPage() {
           // S'assurer que c'est une chaîne
           const bilanString = typeof bilan === 'string' ? bilan : JSON.stringify(bilan);
           setBilanGenerated(bilanString);
+          
+          // Calculer le profil pour l'analyse automatique
+          const wiscDataConverted: WISCDataType = {
+            qit_score: wiscData.qit_score,
+            qit_analyse: wiscData.qit_analyse,
+            icv_score: wiscData.icv_score,
+            icv_analyse: wiscData.icv_analyse,
+            icv_similitudes_ns: wiscData.icv_similitudes_ns,
+            icv_similitudes_obs: wiscData.icv_similitudes_obs,
+            icv_vocabulaire_ns: wiscData.icv_vocabulaire_ns,
+            icv_vocabulaire_obs: wiscData.icv_vocabulaire_obs,
+            icv_comprehension_enabled: wiscData.icv_comprehension_enabled,
+            icv_comprehension_ns: wiscData.icv_comprehension_ns,
+            icv_comprehension_obs: wiscData.icv_comprehension_obs,
+            icv_information_enabled: wiscData.icv_information_enabled,
+            icv_information_ns: wiscData.icv_information_ns,
+            icv_information_obs: wiscData.icv_information_obs,
+            ivs_score: wiscData.ivs_score,
+            ivs_analyse: wiscData.ivs_analyse,
+            ivs_cubes_ns: wiscData.ivs_cubes_ns,
+            ivs_cubes_obs: wiscData.ivs_cubes_obs,
+            ivs_puzzles_ns: wiscData.ivs_puzzles_ns,
+            ivs_puzzles_obs: wiscData.ivs_puzzles_obs,
+            irf_score: wiscData.irf_score,
+            irf_analyse: wiscData.irf_analyse,
+            irf_matrices_ns: wiscData.irf_matrices_ns,
+            irf_matrices_obs: wiscData.irf_matrices_obs,
+            irf_balances_ns: wiscData.irf_balances_ns,
+            irf_balances_obs: wiscData.irf_balances_obs,
+            irf_arithmetique_enabled: wiscData.irf_arithmetique_enabled,
+            irf_arithmetique_ns: wiscData.irf_arithmetique_ns,
+            irf_arithmetique_obs: wiscData.irf_arithmetique_obs,
+            imt_score: wiscData.imt_score,
+            imt_analyse: wiscData.imt_analyse,
+            imt_chiffres_ns: wiscData.imt_chiffres_ns,
+            imt_chiffres_direct: wiscData.imt_chiffres_direct,
+            imt_chiffres_inverse: wiscData.imt_chiffres_inverse,
+            imt_chiffres_croissant: wiscData.imt_chiffres_croissant,
+            imt_chiffres_obs: wiscData.imt_chiffres_obs,
+            imt_images_ns: wiscData.imt_images_ns,
+            imt_images_obs: wiscData.imt_images_obs,
+            imt_lettres_chiffres_enabled: wiscData.imt_lettres_chiffres_enabled,
+            imt_lettres_chiffres_ns: wiscData.imt_lettres_chiffres_ns,
+            imt_lettres_chiffres_obs: wiscData.imt_lettres_chiffres_obs,
+            ivt_score: wiscData.ivt_score,
+            ivt_analyse: wiscData.ivt_analyse,
+            ivt_code_ns: wiscData.ivt_code_ns,
+            ivt_code_obs: wiscData.ivt_code_obs,
+            ivt_symbole_ns: wiscData.ivt_symbole_ns,
+            ivt_symbole_obs: wiscData.ivt_symbole_obs,
+            ivt_barrages_enabled: wiscData.ivt_barrages_enabled,
+            ivt_barrages_ns: wiscData.ivt_barrages_ns,
+            ivt_barrages_obs: wiscData.ivt_barrages_obs,
+            conclusion: wiscData.conclusion,
+          };
+          const profile = convertWISCDataToProfile(wiscDataConverted, qitInterpretable);
+          setComputedProfile(profile);
         } else {
           console.error('Aucun bilan trouvé dans la réponse');
           showModal('Erreur', 'Aucun bilan généré', 'error');
@@ -464,7 +812,21 @@ export default function WISCProtocolPage() {
       }
     } catch (error) {
       console.error('Erreur lors de la génération:', error);
-      showModal('Erreur', 'Erreur lors de la génération du bilan', 'error');
+      
+      // Gestion d'erreurs plus spécifique
+      let errorMessage = 'Erreur lors de la génération du bilan';
+      
+      if (error instanceof Error) {
+        if (error.message.includes('fetch')) {
+          errorMessage = 'Problème de connexion. Vérifiez votre connexion internet.';
+        } else if (error.message.includes('API')) {
+          errorMessage = 'Erreur du service de génération. Veuillez réessayer dans quelques minutes.';
+        } else {
+          errorMessage = `Erreur technique: ${error.message}`;
+        }
+      }
+      
+      showModal('Erreur de génération', errorMessage, 'error');
     } finally {
       setSaving(false);
     }
@@ -624,12 +986,12 @@ export default function WISCProtocolPage() {
                 <div className="flex items-center space-x-2 text-blue-600">
                   <div className="animate-spin h-4 w-4 border-2 border-blue-600 border-t-transparent rounded-full"></div>
                   <span>Sauvegarde...</span>
-                </div>
+          </div>
               ) : lastSaved ? (
                 <div className="flex items-center space-x-2 text-green-600">
                   <div className="h-2 w-2 bg-green-500 rounded-full"></div>
                   <span>Dernière sauvegarde: {lastSaved.toLocaleTimeString()}</span>
-                </div>
+        </div>
               ) : hasUnsavedChanges ? (
                 <div className="flex items-center space-x-2 text-orange-600">
                   <div className="h-2 w-2 bg-orange-500 rounded-full animate-pulse"></div>
@@ -667,14 +1029,15 @@ export default function WISCProtocolPage() {
                   Information importante
                 </h3>
                 <p className="text-yellow-700 text-sm leading-relaxed">
-                  <strong>Redakia n'effectue ni calcul automatique, ni analyse des points forts/faibles.</strong><br/>
-                  Il s'agit uniquement d'un outil de rédaction, basé sur les données saisies par le professionnel.
+                  <strong>Redakia fournit une analyse automatique des résultats WISC-V.</strong><br/>
+                  Les qualifications de zones, forces/faiblesses, homogénéité et interprétabilité du QIT sont calculées automatiquement selon les standards usuels.
                 </p>
               </div>
             </div>
           </div>
+
           
-        {/* Contexte de l'évaluation */}
+          {/* Contexte de l'évaluation */}
           <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-xl border border-white/20 p-8 space-y-6">
             <div className="flex items-center space-x-3">
               <div className="p-3 bg-indigo-100 rounded-xl">
@@ -726,7 +1089,7 @@ export default function WISCProtocolPage() {
                   min="40"
                   max="160"
                   value={wiscData.qit_score || ''}
-                  onChange={(e) => handleInputChange('qit_score', parseInt(e.target.value) || 0)}
+                  onChange={(e) => handleNumberInputChange('qit_score', e)}
                   className={`w-24 px-4 py-3 text-center border-2 border-purple-200 rounded-xl focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all font-semibold text-lg ${!qitInterpretable ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                   placeholder="100"
                   inputMode="numeric"
@@ -766,7 +1129,7 @@ export default function WISCProtocolPage() {
                   min="40"
                   max="160"
                   value={wiscData.icv_score || ''}
-                  onChange={(e) => handleInputChange('icv_score', parseInt(e.target.value) || 0)}
+                  onChange={(e) => handleNumberInputChange('icv_score', e)}
                   className="w-24 px-4 py-3 text-center border-2 border-blue-200 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all font-semibold text-lg"
                   placeholder="100"
                   inputMode="numeric"
@@ -798,7 +1161,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.icv_similitudes_ns || ''}
-                      onChange={(e) => handleInputChange('icv_similitudes_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('icv_similitudes_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -822,7 +1185,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.icv_vocabulaire_ns || ''}
-                      onChange={(e) => handleInputChange('icv_vocabulaire_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('icv_vocabulaire_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -861,7 +1224,7 @@ export default function WISCProtocolPage() {
                             min="1"
                             max="19"
                             value={wiscData.icv_comprehension_ns || ''}
-                            onChange={(e) => handleInputChange('icv_comprehension_ns', parseInt(e.target.value) || 0)}
+                            onChange={(e) => handleNumberInputChange('icv_comprehension_ns', e)}
                             className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                             placeholder="10"
                             inputMode="numeric"
@@ -898,7 +1261,7 @@ export default function WISCProtocolPage() {
                             min="1"
                             max="19"
                             value={wiscData.icv_information_ns || ''}
-                            onChange={(e) => handleInputChange('icv_information_ns', parseInt(e.target.value) || 0)}
+                            onChange={(e) => handleNumberInputChange('icv_information_ns', e)}
                             className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
                             placeholder="10"
                             inputMode="numeric"
@@ -938,7 +1301,7 @@ export default function WISCProtocolPage() {
                   min="40"
                   max="160"
                   value={wiscData.ivs_score || ''}
-                  onChange={(e) => handleInputChange('ivs_score', parseInt(e.target.value) || 0)}
+                  onChange={(e) => handleNumberInputChange('ivs_score', e)}
                   className="w-24 px-4 py-3 text-center border-2 border-green-200 rounded-xl focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-all font-semibold text-lg"
                   placeholder="100"
                   inputMode="numeric"
@@ -970,7 +1333,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.ivs_cubes_ns || ''}
-                      onChange={(e) => handleInputChange('ivs_cubes_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('ivs_cubes_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-green-500 focus:ring-1 focus:ring-green-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -994,7 +1357,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.ivs_puzzles_ns || ''}
-                      onChange={(e) => handleInputChange('ivs_puzzles_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('ivs_puzzles_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-green-500 focus:ring-1 focus:ring-green-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -1029,7 +1392,7 @@ export default function WISCProtocolPage() {
                   min="40"
                   max="160"
                   value={wiscData.irf_score || ''}
-                  onChange={(e) => handleInputChange('irf_score', parseInt(e.target.value) || 0)}
+                  onChange={(e) => handleNumberInputChange('irf_score', e)}
                   className="w-24 px-4 py-3 text-center border-2 border-purple-200 rounded-xl focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all font-semibold text-lg"
                   placeholder="100"
                   inputMode="numeric"
@@ -1061,7 +1424,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.irf_matrices_ns || ''}
-                      onChange={(e) => handleInputChange('irf_matrices_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('irf_matrices_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -1085,7 +1448,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.irf_balances_ns || ''}
-                      onChange={(e) => handleInputChange('irf_balances_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('irf_balances_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -1124,7 +1487,7 @@ export default function WISCProtocolPage() {
                             min="1"
                             max="19"
                             value={wiscData.irf_arithmetique_ns || ''}
-                            onChange={(e) => handleInputChange('irf_arithmetique_ns', parseInt(e.target.value) || 0)}
+                            onChange={(e) => handleNumberInputChange('irf_arithmetique_ns', e)}
                             className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-purple-500 focus:ring-1 focus:ring-purple-200"
                             placeholder="10"
                             inputMode="numeric"
@@ -1164,7 +1527,7 @@ export default function WISCProtocolPage() {
                   min="40"
                   max="160"
                   value={wiscData.imt_score || ''}
-                  onChange={(e) => handleInputChange('imt_score', parseInt(e.target.value) || 0)}
+                  onChange={(e) => handleNumberInputChange('imt_score', e)}
                   className="w-24 px-4 py-3 text-center border-2 border-orange-200 rounded-xl focus:border-orange-500 focus:ring-2 focus:ring-orange-200 transition-all font-semibold text-lg"
                   placeholder="100"
                   inputMode="numeric"
@@ -1196,7 +1559,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.imt_chiffres_ns || ''}
-                      onChange={(e) => handleInputChange('imt_chiffres_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('imt_chiffres_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -1211,7 +1574,7 @@ export default function WISCProtocolPage() {
                         min="1"
                         max="19"
                         value={wiscData.imt_chiffres_direct || ''}
-                        onChange={(e) => handleInputChange('imt_chiffres_direct', parseInt(e.target.value) || 0)}
+                        onChange={(e) => handleNumberInputChange('imt_chiffres_direct', e)}
                         className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-center"
                         inputMode="numeric"
                       />
@@ -1223,7 +1586,7 @@ export default function WISCProtocolPage() {
                         min="1"
                         max="19"
                         value={wiscData.imt_chiffres_inverse || ''}
-                        onChange={(e) => handleInputChange('imt_chiffres_inverse', parseInt(e.target.value) || 0)}
+                        onChange={(e) => handleNumberInputChange('imt_chiffres_inverse', e)}
                         className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-center"
                         inputMode="numeric"
                       />
@@ -1235,7 +1598,7 @@ export default function WISCProtocolPage() {
                         min="1"
                         max="19"
                         value={wiscData.imt_chiffres_croissant || ''}
-                        onChange={(e) => handleInputChange('imt_chiffres_croissant', parseInt(e.target.value) || 0)}
+                        onChange={(e) => handleNumberInputChange('imt_chiffres_croissant', e)}
                         className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:border-orange-500 focus:ring-1 focus:ring-orange-200 text-center"
                         inputMode="numeric"
                       />
@@ -1260,7 +1623,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.imt_images_ns || ''}
-                      onChange={(e) => handleInputChange('imt_images_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('imt_images_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -1299,7 +1662,7 @@ export default function WISCProtocolPage() {
                             min="1"
                             max="19"
                             value={wiscData.imt_lettres_chiffres_ns || ''}
-                            onChange={(e) => handleInputChange('imt_lettres_chiffres_ns', parseInt(e.target.value) || 0)}
+                            onChange={(e) => handleNumberInputChange('imt_lettres_chiffres_ns', e)}
                             className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-orange-500 focus:ring-1 focus:ring-orange-200"
                             placeholder="10"
                             inputMode="numeric"
@@ -1339,7 +1702,7 @@ export default function WISCProtocolPage() {
                   min="40"
                   max="160"
                   value={wiscData.ivt_score || ''}
-                  onChange={(e) => handleInputChange('ivt_score', parseInt(e.target.value) || 0)}
+                  onChange={(e) => handleNumberInputChange('ivt_score', e)}
                   className="w-24 px-4 py-3 text-center border-2 border-red-200 rounded-xl focus:border-red-500 focus:ring-2 focus:ring-red-200 transition-all font-semibold text-lg"
                   placeholder="100"
                   inputMode="numeric"
@@ -1371,7 +1734,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.ivt_code_ns || ''}
-                      onChange={(e) => handleInputChange('ivt_code_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('ivt_code_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -1395,7 +1758,7 @@ export default function WISCProtocolPage() {
                       min="1"
                       max="19"
                       value={wiscData.ivt_symbole_ns || ''}
-                      onChange={(e) => handleInputChange('ivt_symbole_ns', parseInt(e.target.value) || 0)}
+                      onChange={(e) => handleNumberInputChange('ivt_symbole_ns', e)}
                       className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200"
                       placeholder="10"
                       inputMode="numeric"
@@ -1434,7 +1797,7 @@ export default function WISCProtocolPage() {
                             min="1"
                             max="19"
                             value={wiscData.ivt_barrages_ns || ''}
-                            onChange={(e) => handleInputChange('ivt_barrages_ns', parseInt(e.target.value) || 0)}
+                            onChange={(e) => handleNumberInputChange('ivt_barrages_ns', e)}
                             className="w-16 px-3 py-2 text-center border border-gray-300 rounded-lg focus:border-red-500 focus:ring-1 focus:ring-red-200"
                             placeholder="10"
                             inputMode="numeric"
@@ -1458,6 +1821,57 @@ export default function WISCProtocolPage() {
           </div>
 
 
+          {/* Barre de chargement factice pendant la génération */}
+          {showProgressBar && (
+            <div className="pt-10">
+              <div className="max-w-4xl mx-auto space-y-3">
+                <div
+                  role="progressbar"
+                  aria-valuenow={Math.round(loadingProgress)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-2.5 w-full bg-emerald-100/60 rounded-full overflow-hidden shadow-inner"
+                >
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-green-500 transition-all duration-500 ease-out"
+                    style={{ width: `${loadingProgress}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-xs uppercase tracking-widest text-emerald-600 font-semibold">
+                  <span>Étape {currentStepIndex + 1} / {processingSteps.length}</span>
+                  <span>{Math.floor(loadingProgress)}%</span>
+                  <span>ETA {formatEta(etaSeconds)}</span>
+                </div>
+                <div className="bg-white/80 border border-emerald-100 rounded-xl px-4 py-3 shadow-sm flex items-start gap-3">
+                  <div className="h-6 w-6 rounded-full bg-emerald-500/15 flex items-center justify-center">
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                  </div>
+                  <div className="flex-1 space-y-1">
+                    <p className="text-sm text-emerald-700 font-semibold">
+                      {processingSteps[currentStepIndex]}
+                    </p>
+                    {currentStepIndex < processingSteps.length - 1 && (
+                      <p className="text-xs text-emerald-500/80">
+                        À venir : {processingSteps[currentStepIndex + 1]}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {shouldShowFinalSpinner && (
+                  <div className="bg-white/80 border border-emerald-200 rounded-xl px-4 py-4 shadow-sm flex items-center gap-3">
+                    <div className="h-8 w-8 rounded-full bg-emerald-500/10 flex items-center justify-center">
+                      <Loader2 className="h-4 w-4 text-emerald-600 animate-spin" />
+                    </div>
+                    <div className="flex-1 text-sm text-emerald-700">
+                      <p className="font-semibold">Finalisation du rapport…</p>
+                      <p className="text-emerald-500/80">L’IA met en forme les conclusions. Merci de patienter quelques instants.</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Bouton Générer */}
           <div className="flex justify-center pt-8">
             <button
@@ -1469,6 +1883,13 @@ export default function WISCProtocolPage() {
               <span>{saving ? 'Génération...' : 'Générer le rapport'}</span>
             </button>
           </div>
+
+          {/* Analyse automatique - Affichée seulement après génération du bilan */}
+          {bilanGenerated && computedProfile && (
+            <div className="pt-8">
+              <WISCAnalysis profile={computedProfile} />
+            </div>
+          )}
 
           {/* Graphiques WISC-V - Affichés seulement après génération du bilan */}
           {bilanGenerated && (
@@ -1512,6 +1933,7 @@ export default function WISCProtocolPage() {
                   onClick={() => {
                     setBilanGenerated(null);
                     setEditingBilan(false);
+                    setComputedProfile(null);
                   }}
                   className="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg transition-colors"
                 >
@@ -1576,8 +1998,8 @@ export default function WISCProtocolPage() {
                       Améliorez le style de vos bilans futurs en partageant vos préférences
                     </p>
                   </div>
-                </div>
-                
+          </div>
+
                 <div className="space-y-4">
                   <div>
                     <label htmlFor="suggestion" className="block text-sm font-medium text-gray-700 mb-2">
@@ -1591,12 +2013,12 @@ export default function WISCProtocolPage() {
                       className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
                       rows={3}
                     />
-                  </div>
+        </div>
                   
                   <div className="flex items-center justify-between">
                     <div className="text-sm text-gray-500">
                       💡 Cette suggestion sera appliquée à tous vos futurs bilans
-                    </div>
+      </div>
                     <div className="flex items-center space-x-3">
                       <button
                         onClick={() => setShowResetModal(true)}
@@ -1637,7 +2059,7 @@ export default function WISCProtocolPage() {
 
       {/* Modal de confirmation pour réinitialiser l'IA */}
       {showResetModal && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
           <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full border border-white/20">
             <div className="p-8">
               <div className="flex items-center mb-6">
@@ -1694,7 +2116,7 @@ export default function WISCProtocolPage() {
 
       {/* Modal de confirmation de sauvegarde - Version moderne */}
       {showSaveModal && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
           <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full border border-white/20">
             <div className="p-8">
               <div className="flex items-center mb-6">
@@ -1754,7 +2176,7 @@ export default function WISCProtocolPage() {
         <p>{modal.message}</p>
       </Modal>
       
-      <ConfirmModal
+      <UnifiedConfirmModal
         isOpen={confirmModal.isOpen}
         onClose={closeConfirmModal}
         onConfirm={confirmModal.onConfirm}

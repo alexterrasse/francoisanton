@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase/browser';
 import { FileText, Eye, X, Trash2 } from 'lucide-react';
 import PDFViewerModal from './PDFViewerModal';
 import Modal from '@/components/Modal';
-import ConfirmModal from '@/components/ConfirmModal';
+import UnifiedConfirmModal from '@/components/UnifiedConfirmModal';
 import { useModal } from '@/hooks/useModal';
 
 interface ReferencePDF {
@@ -166,7 +166,7 @@ export default function ReferencePDFViewer({ userId }: ReferencePDFViewerProps) 
       'Supprimer le PDF',
       `Êtes-vous sûr de vouloir supprimer "${fileName}" ? Cette action est irréversible.`,
       () => confirmDeletePDF(pdfId, fileName),
-      'danger'
+      'error'
     );
   };
 
@@ -215,7 +215,7 @@ export default function ReferencePDFViewer({ userId }: ReferencePDFViewerProps) 
       'Supprimer tous les PDF',
       `Êtes-vous sûr de vouloir supprimer TOUS les bilans de référence (${pdfs.length} fichiers) ? Cette action est irréversible.`,
       () => confirmDeleteAllPDFs(),
-      'danger'
+      'error'
     );
   };
 
@@ -368,7 +368,7 @@ export default function ReferencePDFViewer({ userId }: ReferencePDFViewerProps) 
         <p>{modal.message}</p>
       </Modal>
       
-      <ConfirmModal
+      <UnifiedConfirmModal
         isOpen={confirmModal.isOpen}
         onClose={closeConfirmModal}
         onConfirm={confirmModal.onConfirm}

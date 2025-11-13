@@ -58,7 +58,7 @@ export default function Logo({
               />
             </div>
             <div>
-              <span className={`${textSizes[size]} font-bold text-redakia-text-primary`}>
+              <span className={`${textSizes[size]} font-bold bg-gradient-to-r from-redakia-primary to-blue-600 bg-clip-text text-transparent`}>
                 Redakia
               </span>
             </div>
@@ -67,7 +67,7 @@ export default function Logo({
       
       case "text":
         return (
-          <span className={`${textSizes[size]} font-bold text-redakia-text-primary`}>
+          <span className={`${textSizes[size]} font-bold bg-gradient-to-r from-redakia-primary to-blue-600 bg-clip-text text-transparent`}>
             Redakia
           </span>
         );

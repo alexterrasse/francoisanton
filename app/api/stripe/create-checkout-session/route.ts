@@ -2,77 +2,81 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import Stripe from 'stripe';
 
-const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY, {
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: '2025-09-30.clover',
-}) : null;
+});
 
 export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
-  console.log('🔍 API Stripe - Début');
   try {
-    if (!stripe) {
-      return NextResponse.json(
-        { error: 'Stripe non configuré' },
-        { status: 500 }
-      );
-    }
+    const body = await request.json();
+    const { userId } = body;
 
-    const { priceId, userId } = await request.json();
-    console.log('🔍 API Stripe - Price ID:', priceId, 'User ID:', userId);
-
-    // BYPASS TEMPORAIRE - Utiliser le userId du body
     if (!userId) {
-      console.log('❌ API Stripe - User ID manquant dans le body');
       return NextResponse.json(
         { error: 'User ID requis' },
         { status: 400 }
       );
     }
 
-    console.log('✅ BYPASS AUTH - User ID:', userId);
-
-    // Récupérer les infos utilisateur depuis la base
     const supabase = await createClient();
+
+    // Vérifier que l'utilisateur existe
     const { data: userData, error: userError } = await supabase
       .from('users')
-      .select('email')
+      .select('id, email, stripe_customer_id')
       .eq('id', userId)
       .single();
 
     if (userError || !userData) {
-      console.log('❌ API Stripe - Utilisateur non trouvé:', userError?.message);
       return NextResponse.json(
         { error: 'Utilisateur non trouvé' },
         { status: 404 }
       );
     }
 
-    const user = { id: userId, email: userData.email };
+    // Récupérer ou créer un customer Stripe
+    let customerId = userData.stripe_customer_id;
 
-    // Construire l'URL de base
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || `http://localhost:3000`;
-    console.log('🔍 API Stripe - Base URL:', baseUrl);
+    if (!customerId) {
+      // Créer un nouveau customer Stripe
+      const customer = await stripe.customers.create({
+        email: userData.email || undefined,
+        metadata: {
+          supabase_user_id: userId,
+        },
+      });
 
-    // Créer la session de checkout Stripe
+      customerId = customer.id;
+
+      // Mettre à jour l'utilisateur avec le customer ID
+      await supabase
+        .from('users')
+        .update({ stripe_customer_id: customerId })
+        .eq('id', userId);
+    }
+
+    // Créer la session de checkout
     const session = await stripe.checkout.sessions.create({
+      customer: customerId,
+      mode: 'subscription',
       payment_method_types: ['card'],
       line_items: [
         {
-          price: priceId,
+          price: process.env.STRIPE_PRICE_ID!, // ID du prix depuis Stripe Dashboard
           quantity: 1,
         },
       ],
-      mode: 'subscription',
-      success_url: `${baseUrl}/app?success=true`,
-      cancel_url: `${baseUrl}/app?canceled=true`,
-      customer_email: user.email,
+      success_url: `${request.nextUrl.origin}/app?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${request.nextUrl.origin}/app?canceled=true`,
       metadata: {
-        userId: user.id,
+        supabase_user_id: userId,
       },
     });
 
     return NextResponse.json({ url: session.url });
+
   } catch (error) {
     console.error('Erreur création session Stripe:', error);
     return NextResponse.json(
@@ -81,3 +85,4 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+

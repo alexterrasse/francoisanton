@@ -13,7 +13,7 @@ interface ConfirmModalState {
   isOpen: boolean;
   title: string;
   message: string;
-  type: 'warning' | 'danger';
+  type: 'warning' | 'error';
   onConfirm: () => void;
 }
 

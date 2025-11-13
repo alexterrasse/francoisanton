@@ -8,7 +8,6 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
-    // Utiliser le flux standard au lieu de PKCE
-    // flowType: 'pkce'
+    flowType: 'pkce'
   }
 })

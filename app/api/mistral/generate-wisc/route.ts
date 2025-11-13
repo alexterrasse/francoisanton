@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { convertWISCDataToProfile } from '@/lib/wisc/utils';
+import {
+  assessHomogeneity,
+  assessQIT,
+} from '@/lib/wisc/analysis';
+import { zoneForIndexOrQIT } from '@/lib/wisc/zones';
 // import { extractTextFromPDFUrl } from '@/lib/pdf-extractor';
+
+export const runtime = 'nodejs';
+export const maxDuration = 200;
 
 export async function POST(request: NextRequest) {
   try {
@@ -30,6 +39,26 @@ export async function POST(request: NextRequest) {
     
     const ageString = `${age} ans et ${monthDiff} mois`;
     
+    // Calculer l'analyse automatique WISC-V
+    // Cette analyse est intégrée dans le prompt Mistral pour enrichir la génération du bilan
+    // Convertir les données reçues au format attendu (assure la compatibilité avec convertWISCDataToProfile)
+    // Utilise le spread operator pour préserver tous les champs existants et ajouter les valeurs par défaut
+    const wiscDataForAnalysis = {
+      ...wiscData,
+      // Valeurs par défaut pour les scores (évite les erreurs si undefined)
+      qit_score: wiscData.qit_score ?? 0,
+      icv_score: wiscData.icv_score ?? 0,
+      irf_score: wiscData.irf_score ?? 0,
+      imt_score: wiscData.imt_score ?? 0,
+      ivt_score: wiscData.ivt_score ?? 0,
+    };
+    const wiscProfile = convertWISCDataToProfile(
+      wiscDataForAnalysis as any, // Type assertion nécessaire car les types peuvent différer légèrement
+      wiscData.qit_interpretable !== false
+    );
+    const homogeneity = assessHomogeneity(wiscProfile.indices);
+    const qitInterpretation = assessQIT(wiscProfile, homogeneity);
+    
     // Récupérer les bilans de référence de l'utilisateur
     const supabase = await createClient();
     
@@ -37,8 +66,9 @@ export async function POST(request: NextRequest) {
     
     const { data: bilansReference, error: bilansError } = await supabase
       .from('bilans_reference')
-      .select('file_name, description, uploaded_at, file_path, content')
+      .select('file_name, description, uploaded_at, file_path, content, protocol_type')
       .eq('user_id', userId)
+      .or('protocol_type.is.null,protocol_type.eq.WISC,protocol_type.eq.wisc')
       .order('uploaded_at', { ascending: false })
       .limit(3); // Limiter à 3 bilans les plus récents
     
@@ -54,7 +84,8 @@ export async function POST(request: NextRequest) {
                  description: 'Bilan de référence pour test',
                  uploaded_at: new Date().toISOString(),
                  file_path: null,
-                 content: 'BILAN PSYCHOLOGIQUE DE TEST\n\nCe bilan de référence contient un style de rédaction spécifique avec des termes techniques et une structure particulière. Il utilise des formulations professionnelles et des recommandations adaptées.'
+              content: 'BILAN PSYCHOLOGIQUE DE TEST\n\nCe bilan de référence contient un style de rédaction spécifique avec des termes techniques et une structure particulière. Il utilise des formulations professionnelles et des recommandations adaptées.',
+              protocol_type: 'WISC',
                }
              ];
            }
@@ -78,245 +109,398 @@ export async function POST(request: NextRequest) {
       }
     }
     
-    // Construire le prompt pour Mistral
+    // Construire le prompt pour Mistral (version synthétique)
+    const formatText = (value: unknown) =>
+      typeof value === 'string' ? value.trim() : '';
+    const formatScore = (value: unknown) =>
+      typeof value === 'number' && value > 0 ? value : 'NR';
+
     let bilansContext = '';
     if (bilansAvecContenu && bilansAvecContenu.length > 0) {
-      bilansContext = `
+      bilansContext = `Bilans de référence à considérer :
+${bilansAvecContenu
+  .map(
+    (bilan) => `- ${bilan.file_name} (${bilan.description || 'sans description'})`
+  )
+  .join('\n')}
 
-BILANS DE RÉFÉRENCE DISPONIBLES:
-${bilansAvecContenu.map(bilan => `- ${bilan.file_name} (${bilan.description || 'Aucune description'}) - ${new Date(bilan.uploaded_at).toLocaleDateString('fr-FR')}`).join('\n')}
-
-CONTENU DES BILANS DE RÉFÉRENCE:
-${bilansAvecContenu.map((bilan, index) => `
-=== BILAN DE RÉFÉRENCE ${index + 1}: ${bilan.file_name} ===
-${bilan.content.substring(0, 2000)}${bilan.content.length > 2000 ? '...' : ''}
-`).join('\n')}
-
-IMPORTANT: Utilise ces bilans de référence pour :
-- Maintenir la cohérence du style de rédaction
-- Adapter le niveau de détail selon les habitudes
-- Éviter les répétitions avec les bilans précédents
-- Personnaliser les recommandations selon l'historique
-- Respecter la terminologie et le format utilisés précédemment
-- S'inspirer de la structure et du vocabulaire des bilans de référence
-
+Extraits pour le ton :
+${bilansAvecContenu
+  .map((bilan, index) => {
+    const extrait = (bilan.content || '').substring(0, 700);
+    const suffix = bilan.content && bilan.content.length > 700 ? '...' : '';
+    return `--- Extrait ${index + 1} (${bilan.file_name}) ---\n${extrait}${suffix}`;
+  })
+  .join('\n')}
 `;
     }
 
-    // Construire la section des préférences personnalisées
     let preferencesContext = '';
     if (userPreferences && userPreferences.length > 0) {
-      preferencesContext = `
+      const forbiddenWords: string[] = [];
+      const stylePreferences: string[] = [];
 
-PRÉFÉRENCES PERSONNALISÉES DE L'UTILISATEUR:
-L'utilisateur a fourni les préférences de style suivantes qui doivent être appliquées à TOUS les bilans générés :
+      for (const pref of userPreferences) {
+        const rawText = formatText(pref?.preference_text);
+        if (!rawText) {
+          continue;
+        }
 
-${userPreferences.map((pref: any, index: number) => `${index + 1}. ${pref.preference_text}`).join('\n')}
+        const lowered = rawText.toLowerCase();
+        if (
+          lowered.includes('ne pas utiliser') ||
+          lowered.includes('éviter') ||
+          lowered.includes('ne pas dire') ||
+          lowered.includes('ne pas mentionner')
+        ) {
+          const patterns = [
+            /(?:ne pas utiliser|éviter|ne pas dire|ne pas mentionner)[\s]+(?:le\s+)?mot[\s]+([a-zéèêàçùôîû]+)/i,
+            /(?:ne pas utiliser|éviter|ne pas dire|ne pas mentionner)[\s:]+([a-zéèêàçùôîû]+)/i,
+            /(?:ne pas utiliser|éviter|ne pas dire|ne pas mentionner)[\s]+([a-zéèêàçùôîû]+)/i,
+          ];
 
-IMPORTANT: Ces préférences sont OBLIGATOIRES et doivent être respectées dans chaque génération :
-- Applique ces préférences de manière systématique
-- Adapte le style selon ces consignes spécifiques
-- Ces préférences remplacent ou complètent les règles de style générales
-- Chaque préférence doit être prise en compte dans la rédaction
+          for (const pattern of patterns) {
+            const match = lowered.match(pattern);
+            if (match && match[1] && match[1].length > 2) {
+              forbiddenWords.push(match[1].trim());
+              break;
+            }
+          }
+        }
 
-`;
+        stylePreferences.push(rawText);
+      }
+
+      const forbiddenBlock =
+        forbiddenWords.length > 0
+          ? `Mots interdits : ${forbiddenWords
+              .map((word) => `"${word}"`)
+              .join(', ')}.`
+          : '';
+
+      preferencesContext = `Préférences de style à respecter :
+${stylePreferences
+  .map((pref: string, index: number) => `${index + 1}. ${pref}`)
+  .join('\n')}
+${forbiddenBlock}`.trim();
     }
 
-           const prompt = `Tu es un agent de rédaction clinique spécialisé **exclusivement** en WISC-V. Tu rédiges des comptes rendus cliniques en français, ton professionnel, concis, fluide, sans blabla, **strictement** selon la trame fournie ci-dessous. Tu n'emploies jamais de formulations stigmatisantes ; tu respectes les préférences de style indiquées.
+    const buildSubtestEntry = (
+      label: string,
+      description: string,
+      ns: number | null | undefined,
+      observation: unknown
+    ) => {
+      const cleanObservation = formatText(observation) || null;
+      const hasNs = typeof ns === 'number' && ns > 0;
+      if (!hasNs && !cleanObservation) {
+        return null;
+      }
+      return {
+        label,
+        description,
+        ns: hasNs ? ns : null,
+        observation: cleanObservation,
+      };
+    };
 
-**IMPORTANT** : Tu dois REFORMULER intelligemment les informations fournies au lieu de les copier-coller. Intègre le contexte d'évaluation, relie les observations aux processus cognitifs, et synthétise les informations pour créer un rapport cohérent et professionnel.
+    const indicesData = {
+      ICV: {
+        label: 'Indice de compréhension verbale',
+        score: wiscData.icv_score ?? null,
+        zone: wiscData.icv_score ? zoneForIndexOrQIT(wiscData.icv_score) : null,
+        analyse: formatText(wiscData.icv_analyse) || null,
+        subtests: [
+          buildSubtestEntry(
+            'Similitudes',
+            'évalue la formation de concepts et le raisonnement verbal analogique',
+            wiscData.icv_similitudes_ns,
+            wiscData.icv_similitudes_obs
+          ),
+          buildSubtestEntry(
+            'Vocabulaire',
+            'évalue les connaissances lexicales et l’expression verbale',
+            wiscData.icv_vocabulaire_ns,
+            wiscData.icv_vocabulaire_obs
+          ),
+          wiscData.icv_comprehension_enabled
+            ? buildSubtestEntry(
+                'Compréhension',
+                'évalue la compréhension des situations sociales et pratiques',
+                wiscData.icv_comprehension_ns,
+                wiscData.icv_comprehension_obs
+              )
+            : null,
+          wiscData.icv_information_enabled
+            ? buildSubtestEntry(
+                'Information',
+                'évalue le lexique et l’élaboration verbale à travers des connaissances générales',
+                wiscData.icv_information_ns,
+                wiscData.icv_information_obs
+              )
+            : null,
+        ].filter(Boolean),
+      },
+      IVS: {
+        label: 'Indice visuo-spatial',
+        score: wiscData.ivs_score ?? null,
+        zone: wiscData.ivs_score ? zoneForIndexOrQIT(wiscData.ivs_score) : null,
+        analyse: formatText(wiscData.ivs_analyse) || null,
+        subtests: [
+          buildSubtestEntry(
+            'Cubes',
+            'évalue la perception visuelle et la coordination visuomotrice',
+            wiscData.ivs_cubes_ns,
+            wiscData.ivs_cubes_obs
+          ),
+          buildSubtestEntry(
+            'Puzzles visuels',
+            'évalue la visualisation et la rotation mentale',
+            wiscData.ivs_puzzles_ns,
+            wiscData.ivs_puzzles_obs
+          ),
+        ].filter(Boolean),
+      },
+      IRF: {
+        label: 'Indice de raisonnement fluide',
+        score: wiscData.irf_score ?? null,
+        zone: wiscData.irf_score ? zoneForIndexOrQIT(wiscData.irf_score) : null,
+        analyse: formatText(wiscData.irf_analyse) || null,
+        subtests: [
+          buildSubtestEntry(
+            'Matrices',
+            'évalue le raisonnement logique non verbal et le traitement visuel',
+            wiscData.irf_matrices_ns,
+            wiscData.irf_matrices_obs
+          ),
+          buildSubtestEntry(
+            'Balances',
+            'évalue le raisonnement quantitatif et analogique',
+            wiscData.irf_balances_ns,
+            wiscData.irf_balances_obs
+          ),
+          wiscData.irf_arithmetique_enabled
+            ? buildSubtestEntry(
+                'Arithmétique',
+                'évalue la résolution mentale de problèmes numériques',
+                wiscData.irf_arithmetique_ns,
+                wiscData.irf_arithmetique_obs
+              )
+            : null,
+        ].filter(Boolean),
+      },
+      IMT: {
+        label: 'Indice de mémoire de travail',
+        score: wiscData.imt_score ?? null,
+        zone: wiscData.imt_score ? zoneForIndexOrQIT(wiscData.imt_score) : null,
+        analyse: formatText(wiscData.imt_analyse) || null,
+        subtests: [
+          buildSubtestEntry(
+            'Mémoire des chiffres',
+            'évalue la capacité à maintenir et manipuler des informations verbales',
+            wiscData.imt_chiffres_ns,
+            wiscData.imt_chiffres_obs
+          ),
+          buildSubtestEntry(
+            'Mémoire des images',
+            'évalue la mémoire de travail visuelle',
+            wiscData.imt_images_ns,
+            wiscData.imt_images_obs
+          ),
+          wiscData.imt_lettres_chiffres_enabled
+            ? buildSubtestEntry(
+                'Séquences lettres-chiffres',
+                'évalue la flexibilité mentale dans le rappel séquentiel',
+                wiscData.imt_lettres_chiffres_ns,
+                wiscData.imt_lettres_chiffres_obs
+              )
+            : null,
+        ].filter(Boolean),
+      },
+      IVT: {
+        label: 'Indice de vitesse de traitement',
+        score: wiscData.ivt_score ?? null,
+        zone: wiscData.ivt_score ? zoneForIndexOrQIT(wiscData.ivt_score) : null,
+        analyse: formatText(wiscData.ivt_analyse) || null,
+        subtests: [
+          buildSubtestEntry(
+            'Code',
+            'évalue la rapidité de copie et la coordination visuomotrice',
+            wiscData.ivt_code_ns,
+            wiscData.ivt_code_obs
+          ),
+          buildSubtestEntry(
+            'Symboles',
+            'évalue la vitesse d’identification visuelle et la discrimination symbolique',
+            wiscData.ivt_symbole_ns,
+            wiscData.ivt_symbole_obs
+          ),
+          wiscData.ivt_barrages_enabled
+            ? buildSubtestEntry(
+                'Barrages',
+                'évalue l’attention soutenue et la discrimination visuelle rapide',
+                wiscData.ivt_barrages_ns,
+                wiscData.ivt_barrages_obs
+              )
+            : null,
+        ].filter(Boolean),
+      },
+    };
 
-**CONNAISSANCES SPÉCIALISÉES WISC-V (utilise ces informations pour enrichir tes descriptions)**
+    const homogeneitySummary = homogeneity.isHomogeneous
+      ? 'Profil cognitif homogène.'
+      : 'Profil cognitif hétérogène.';
 
-**INTERPRÉTATION DES SCORES WISC-V :**
+    const qitSummary = wiscData.qit_interpretable && wiscData.qit_score
+      ? `QIT calculé manuellement : ${wiscData.qit_score} (${zoneForIndexOrQIT(
+          wiscData.qit_score
+        )}).${formatText(wiscData.qit_analyse) ? ` ${formatText(wiscData.qit_analyse)}` : ''}`
+      : `QIT non interprétable. ${qitInterpretation.details || ''}`.trim();
 
-**Notes standard et échelles :**
-- Subtests : moyenne = 10, écart-type = 3
-- Indices : moyenne = 100, écart-type = 15
-- 1 écart-type = 3 points (subtests) ou 15 points (indices)
-- ≈ 68% entre 85–115 ; ≈ 96% entre 70–130 ; ≈ 99,8% entre 55–145
+    const cleanedContext = formatText(wiscData.conclusion) || 'Aucune précision fournie.';
 
-**Descriptions qualitatives :**
-"Très élevée", "Élevée", "Moyenne forte", "Moyenne", "Moyenne faible", "Faible", "Très faible"
+    const structuredIndices = JSON.stringify(indicesData, null, 2);
 
-**Interprétation des indices :**
-- **ICV (Compréhension verbale)** : Vocabulaire/raisonnement verbal/expression. Haut = vocabulaire acquis, récupération, résolution de problèmes verbaux. Bas = lexique faible, rappel/expression difficiles, raisonnement verbal limité.
-- **IVS (Visuospatial)** : Construction à partir d'un modèle, relations partie-tout, détail visuel, intégration visuomotrice. Haut = bonne analyse spatiale ; Bas = faiblesse visuospatiale/visuelle ou motrice.
-- **IRF (Raisonnement fluide)** : Détection/appliquer des règles abstraites (induction, quantitatif, simultané). Haut = bonne abstraction ; Bas = repérage de régularités/concepts plus difficile.
-- **IMT (Mémoire de travail)** : Enregistrement, maintien, manipulation (auditif/visuel). Haut = bonne tenue/manipulation ; Bas = distractibilité, stockage limité, manipulation coûteuse.
-- **IVT (Vitesse de traitement)** : Identification visuelle → décision → exécution (balayage, discrimination, MT à court terme, coordination visuo-motrice, attention).
+    const prompt = `Tu es psychologue clinicien spécialisé en bilans WISC-V. Tu rédiges un compte rendu professionnel en français, fluide, fidèle aux informations ci-dessous et sans copier-coller brut. Corrige l'orthographe et donne une tonalité clinique.
 
-**Comparaisons importantes :**
-- ICV vs IVS : verbal vs visuo-spatial
-- ICV vs IRF : cristallisée vs fluide  
-- IVS vs IRF : visuo-construction vs abstraction visuelle
-- IMT vs IVT : manipulation vs vitesse
+OBJECTIF : produire un rapport exploitable par les familles et intervenants.
 
-**Indices supplémentaires (si disponibles) :**
-- **IRQ (Raisonnement quantitatif)** : Balances + Arithmétique ; utile pour dépister une faiblesse mathématique spécifique
-- **IMTA (Mémoire de travail auditive)** : Mémoire des chiffres + SLC ; focalisé auditif/phonologique
-- **INV (Indice non verbal)** : 6 subtests sans réponse verbale ; utile quand l'expression verbale biaisera le QIT
-- **IAG (Aptitude générale)** : Sous-ensemble verbal/visuo/fluide du QIT, moins dépendant de MT/VT
-- **ICC (Compétence cognitive)** : Basé sur IMT + IVT ; efficience du traitement
+STRUCTURE ATTENDUE :
+1. Contexte de l'évaluation (attitude, conditions de passation, éléments saillants).
+2. Analyse des indices (ICV, IVS, IRF, IMT, IVT) : décrire la manière dont chaque domaine fonctionne, en reliant observations et processus cognitifs.
+3. Analyse du profil cognitif (homogénéité / hétérogénéité ; interprétabilité du QIT).
+4. Conclusion clinique et recommandations.
 
-**Subtests de Compréhension Verbale :**
-- **Similitudes** : Formation verbale de concepts et raisonnement abstrait. Sollicite intelligence cristallisée, lexique, souplesse cognitive, compréhension auditive, mémoire à long terme, catégorisation/association, distinction essentiel/non-essentiel et expression verbale.
-- **Vocabulaire** : Connaissance lexicale et formation de concepts verbaux. Implique intelligence cristallisée, connaissances de base, capacité d'apprentissage, expression verbale, mémoire à long terme, abstraction, perception et compréhension auditives.
-- **Information** : Acquisition, rétention et restitution de connaissances factuelles. Sollicite intelligence cristallisée, mémoire à long terme, perception, compréhension et expression verbales.
-- **Compréhension** : Raisonnement verbal, conceptualisation, compréhension/expression verbales, mobilisation du "sens commun", jugement et utilisation de connaissances pratiques ; intelligence cristallisée, normes sociales, mémoire à long terme.
+RÈGLES :
+- Reformule toutes les informations, n'utilise jamais les phrases brutes.
+- Ton clinique, empathique, phrases complètes (évite les listes sèches).
+- Mentionne quand une information manque ou reste incertaine.
+- Si le QIT est non interprétable, n'indique pas de valeur ; explique la raison.
+- Termine par une formule du type « Nous restons disponibles… » suivie de « Psychologue ».
+- N'utilise pas de listes à puces : rédige uniquement en paragraphes continus.
+- Pour chaque indice disponible, rédige exactement le bloc suivant (adapte tous les éléments selon les données fournies) :
 
-**Subtests Visuospatiaux :**
-- **Cubes** : Analyse et synthèse de stimuli visuels abstraits ; concepts non verbaux, raisonnement, intelligence visuospatiale, perception/organisation visuelles, processus simultanés, coordination visuomotrice, apprentissage, figure-fond.
-- **Puzzles visuels** : Construction mentale non motrice ; visualisation et rotation mentales, mémoire de travail visuelle, relations partie-tout, analyse/synthèse de stimuli visuels abstraits ; acuité et traitement visuels, raisonnement non verbal, apprentissage par essais-erreurs.
+Indice de compréhension verbale (ICV)
 
-**Subtests de Raisonnement Fluide :**
-- **Matrices** : Intelligence fluide, traitement visuel, classification, aptitudes spatiales, relations partie-tout, processus simultanés ; attention aux détails visuels et mémoire de travail.
-- **Balances** : Raisonnement fluide quantitatif et induction ; application de l'égalité, correspondance, addition et/ou multiplication. Sollicite la mémoire de travail mais moins qu'une tâche quantitative typique.
-- **Arithmétique** : Manipulation mentale, concentration, attention, mémoire de travail/court/long terme, raisonnement numérique, vivacité intellectuelle ; séquençage, raisonnement fluide/quantitatif/logique ; discrimination et compréhension auditives, expression verbale.
+L’indice de compréhension verbale situe ${patient.prenom} dans la zone [zone] de son groupe d’âge (ICV [score]). [Intègre l’analyse clinique fournie et précise si les résultats sont homogènes ou hétérogènes si l’information est disponible.]
 
-**Subtests de Mémoire de Travail :**
-- **Mémoire des chiffres** : Enregistrement de l'information, attention/concentration, discrimination auditive, apprentissage "par cœur". Ordre direct : mémoire à court terme/temporisation. Ordre inverse : mémoire de travail, transformation et manipulation mentale. Ordre croissant : mémoire de travail et manipulation mentale ; comparaison quantitative et reséquençage.
-- **Mémoire des images** : Mémoire de travail visuelle et capacité de mémoire de travail ; attention, traitement visuel, mémoire visuelle immédiate, inhibition des réponses. L'usage d'objets sémantiquement signifiants peut activer également la mémoire de travail verbale. Sollicite interférence proactive et séquençage.
-- **Séquence Lettres-Chiffres** : Discrimination auditive, attention/concentration, enregistrement et apprentissage "par cœur", séquençage, comparaison quantitative/alphabétique, mémoire de travail et manipulation mentale ; traitement de l'information, flexibilité cognitive, intelligence fluide ; fonctions exécutives/allocation des ressources en mémoire de travail.
+Au subtest Information, qui évalue le lexique et l’élaboration verbale, ${patient.prenom} obtient des résultats [zone précisée à partir du NS] (NS=[valeur]). Décris ensuite les observations disponibles. Répète exactement cette structure « Au subtest … » pour chaque subtest renseigné (Similitudes, Vocabulaire, etc.), en commençant toujours par « Au subtest [Nom], qui [description fournie], ${patient.prenom} … ». Mentionne systématiquement la note standard « NS= » s’il y en a une. Si un subtest n’a pas d’observation, indique-le (« observation non renseignée ») plutôt que de l’omettre.
 
-**Subtests de Vitesse de Traitement :**
-- **Code** : Vitesse de traitement, mémoire visuelle à court terme, apprentissage, vitesse psychomotrice, perception visuelle, coordination visuomotrice, balayage visuel, flexibilité cognitive, attention, concentration, motivation ; processus visuels/séquentiels, intelligence fluide.
-- **Symboles** : Identification/appariement visuels, vitesse de traitement, mémoire visuelle à court terme, coordination visuomotrice, contrôle inhibiteur, discrimination visuelle, vitesse psychomotrice, attention soutenue, organisation perceptive, intelligence fluide, anticipation/apprentissage.
-- **Barrage** : Rapidité de réponse, vitesse des opérations mentales et du traitement visuel, balayage visuel, reconnaissance/discrimination visuoperceptives ; peut impliquer attention, concentration et mémoire visuelle. Utilisé en neuropsychologie pour négligence visuelle, inhibition de réponse, persévération motrice.
+- Si un indice ou un subtest est absent des données, mentionne clairement qu’il n’a pas pu être évalué au lieu de l’inventer.
 
-**Rappels de style (obligatoire)**
-* Dire **"trouble du spectre de l'autisme (TSA)"** ; éviter "atteint de".
-* Conclusion : dire **"évaluation psychologique"** (pas "neuropsychologique").
-* Dire **"observation clinique"** (pas "observation clinique standardisée").
-* Prosodie : **"intonation plaquée"** (pas "exagérée").
-* Expressions faciales : écrire **"les expressions faciales sont plaquées"** (pas "sont 'plaquées'").
-* Intérêt sensoriel : **"intérêt sensoriel visuel potentiel"** (éviter "marqué" par défaut).
-* Ton général : clinique, précis, phrases courtes, sans métaphores, pas de sur-interprétation.
-* Signature et formule de dispo obligatoires en fin de document.
+Données patient :
+- Nom : ${patient.nom} ${patient.prenom}
+- Âge : ${ageString}
+- Date de naissance : ${patient.date_naissance}
 
-**Tests : portée et garde-fous (critique)**
-* Tu traites **uniquement** la **WISC-V**.
-* **Interdit** de citer/confondre : WPPSI-IV, WAIS, WISC-IV, WNV, PEP-3, ADOS-2, NEPSY-II, Vineland, TEA-CH, etc.
-* Si l'entrée mentionne d'autres outils, **ignore** ces infos dans les résultats et **ne les cites pas**.
+Contexte rapporté :
+${cleanedContext}
 
-${bilansContext}${preferencesContext}
+Données structurées pour la rédaction (utilise-les pour remplir le format ci-dessus, avec les zones, scores et observations) :
+${structuredIndices}
 
-**DONNÉES PATIENT:**
-- Nom: ${patient.nom} ${patient.prenom}
-- Âge: ${ageString}
-- Date de naissance: ${patient.date_naissance}
+Profil cognitif automatisé :
+${homogeneitySummary}
+${qitSummary}
 
-**CONTEXTE DE L'ÉVALUATION:**
-${wiscData.conclusion || 'Contexte à intégrer selon les observations cliniques et le motif de consultation.'}
-
-**RÉSULTATS WISC-V:**
-- ICV (Indice de Compréhension Verbale): ${wiscData.icv_score}
-- IVS (Indice Visuo-Spatial): ${wiscData.ivs_score}
-- IRF (Indice de Raisonnement Fluide): ${wiscData.irf_score}
-- IMT (Indice de Mémoire de Travail): ${wiscData.imt_score}
-- IVT (Indice de Vitesse de Traitement): ${wiscData.ivt_score}
-${wiscData.qit_score > 0 && wiscData.qit_interpretable ? `- QIT (Quotient Intellectuel Total): ${wiscData.qit_score}` : ''}
-
-**OBSERVATIONS:**
-- Similitudes: ${wiscData.icv_similitudes_obs}
-- Vocabulaire: ${wiscData.icv_vocabulaire_obs}
-${wiscData.icv_comprehension_enabled ? `- Compréhension: ${wiscData.icv_comprehension_obs}` : ''}
-${wiscData.icv_information_enabled ? `- Information: ${wiscData.icv_information_obs}` : ''}
-- Cubes: ${wiscData.ivs_cubes_obs}
-- Puzzles: ${wiscData.ivs_puzzles_obs}
-- Matrices: ${wiscData.irf_matrices_obs}
-- Balances: ${wiscData.irf_balances_obs}
-${wiscData.irf_arithmetique_enabled ? `- Arithmétique: ${wiscData.irf_arithmetique_obs}` : ''}
-- Chiffres: ${wiscData.imt_chiffres_obs}
-- Images: ${wiscData.imt_images_obs}
-${wiscData.imt_lettres_chiffres_enabled ? `- Séquences lettres-chiffres: ${wiscData.imt_lettres_chiffres_obs}` : ''}
-- Code: ${wiscData.ivt_code_obs}
-- Symbole: ${wiscData.ivt_symbole_obs}
-${wiscData.ivt_barrages_enabled ? `- Barrages: ${wiscData.ivt_barrages_obs}` : ''}
-
-**STRUCTURE DE SORTIE — TRAME OBLIGATOIRE:**
-
-Contexte de l'évaluation
-
-${patient.prenom} est âgé de ${age} ans ${monthDiff} mois lors de son évaluation psychologique. ${wiscData.conclusion ? `L'évaluation a été réalisée dans le contexte suivant : ${wiscData.conclusion}` : 'L\'évaluation a été réalisée selon les standards cliniques.'}
-
-Résultats obtenus à la WISC-V
-
-L'évaluation effectuée à l'aide de la WISC-V met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués.
-
-▪ Indice de compréhension verbale 
-L'indice de compréhension verbale est de ${wiscData.icv_score}.
-Au subtest Similitudes, qui évalue la formation verbale de concepts et le raisonnement abstrait, sollicitant l'intelligence cristallisée, le lexique, la souplesse cognitive et la catégorisation, ${wiscData.icv_similitudes_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Vocabulaire, qui évalue la connaissance lexicale et la formation de concepts verbaux, impliquant l'intelligence cristallisée, les connaissances de base et l'expression verbale, ${wiscData.icv_vocabulaire_obs || 'Performance à évaluer selon les observations cliniques'}.
-
-▪ Indice visuo-spatial 
-L'indice visuo-spatial est de ${wiscData.ivs_score}.
-Au subtest Cubes, qui évalue l'analyse et la synthèse de stimuli visuels abstraits, sollicitant les concepts non verbaux, l'intelligence visuospatiale et la coordination visuomotrice, ${wiscData.ivs_cubes_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Puzzles visuels, qui évalue la construction mentale non motrice, sollicitant la visualisation et rotation mentales, la mémoire de travail visuelle et les relations partie-tout, ${wiscData.ivs_puzzles_obs || 'Performance à évaluer selon les observations cliniques'}.
-
-▪ Indice de raisonnement fluide 
-L'indice de raisonnement fluide est de ${wiscData.irf_score}.
-Au subtest Matrices, qui évalue l'intelligence fluide et le traitement visuel, sollicitant la classification, les aptitudes spatiales et l'attention aux détails visuels, ${wiscData.irf_matrices_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Balances, qui évalue le raisonnement fluide quantitatif et l'induction, sollicitant l'application de l'égalité et la correspondance, ${wiscData.irf_balances_obs || 'Performance à évaluer selon les observations cliniques'}.
-
-▪ Indice de mémoire de travail 
-La mémoire de travail est de ${wiscData.imt_score}.
-Au subtest Mémoire des chiffres, qui évalue l'enregistrement de l'information, l'attention et la discrimination auditive, sollicitant la mémoire à court terme et la manipulation mentale, ${wiscData.imt_chiffres_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Mémoire des images, qui évalue la mémoire de travail visuelle et la capacité de mémoire de travail, sollicitant l'attention, le traitement visuel et l'inhibition des réponses, ${wiscData.imt_images_obs || 'Performance à évaluer selon les observations cliniques'}.
-
-▪ Indice de vitesse de traitement 
-L'indice de vitesse de traitement est de ${wiscData.ivt_score}.
-Au subtest Code, qui évalue la vitesse de traitement et la coordination visuomotrice, sollicitant la mémoire visuelle à court terme, l'apprentissage et la flexibilité cognitive, ${wiscData.ivt_code_obs || 'Performance à évaluer selon les observations cliniques'}.
-Au subtest Symboles, qui évalue l'identification et l'appariement visuels, sollicitant la vitesse de traitement, le contrôle inhibiteur et l'attention soutenue, ${wiscData.ivt_symbole_obs || 'Performance à évaluer selon les observations cliniques'}.
-
-CONCLUSION
-L'évaluation psychologique réalisée ce jour met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués. ${wiscData.conclusion || 'Les résultats sont à interpréter en tenant compte du contexte clinique et des observations comportementales.'}${wiscData.qit_score > 0 && wiscData.qit_analyse && wiscData.qit_interpretable ? ` ${wiscData.qit_analyse}` : ''}
-
-Nous restons à la disposition de la famille et de l'ensemble des intervenants pour tout renseignement complémentaire.
-
-PSYCHOLOGUE
-Psychologue
-
-**Règles de rendu (impératives)**
-1. **Aucune** mention d'autres tests que la WISC-V dans la section "Résultats…".
-2. Ne pas extrapoler : si une donnée manque, **ne pas** l'inventer. Adapter la synthèse et expliciter la réserve.
-3. Garder la **cohérence clinique** : relier les forces/faiblesses aux observations cliniques.
-4. Phrases courtes ; **pas** de puces superflues hors des 5 blocs d'indices.
-5. Employer "potentiel" pour les intérêts sensoriels.
-6. **Signature** + formule de disponibilité obligatoires.
-7. **AJOUTER** une section "Analyse du profil cognitif" avant la conclusion, avec :
-   - Évaluation automatique des forces/faiblesses selon les scores (≥115 = Force, ≤85 = Faiblesse, 86-114 = Dans la moyenne)
-   - Interprétation clinique des écarts entre indices
-   - Mise en relation avec les processus cognitifs sous-jacents
-8. **INCLURE** les subtests complémentaires activés dans les sections correspondantes :
-   - ICV : Compréhension et Information si activés
-   - IRF : Arithmétique si activé
-   - IMT : Séquences lettres-chiffres si activé
-   - IVT : Barrages si activé
-9. **INTERPRÉTER** qualitativement chaque score d'indice :
-   - ≥115 : "performance élevée"
-   - 85-114 : "performance dans la moyenne" 
-   - <85 : "performance en dessous de la moyenne"
-10. **REFORMULER** intelligemment au lieu de copier-coller :
-     - Intégrer le contexte d'évaluation dans l'introduction
-     - Relier les observations aux processus cognitifs
-     - Faire des liens entre les différents domaines évalués
-     - Synthétiser plutôt que juxtaposer les informations
-11. **GESTION DU QIT** :
-     - Si QIT > 0 ET qit_interpretable = true : inclure le score et intégrer l'analyse qualitative dans la conclusion
-     - Si QIT = 0 OU qit_interpretable = false : ne pas mentionner le QIT dans le rapport
-     - L'analyse qualitative du QIT doit être intégrée naturellement dans la conclusion, pas dans un paragraphe séparé
-     - Quand le QIT n'est pas interprétable, se concentrer uniquement sur les indices individuels`;
+${bilansContext ? `${bilansContext}\n` : ''}${preferencesContext ? `${preferencesContext}\n` : ''}Consignes de rédaction :
+- Texte continu, paragraphes structurés.
+- Utilise un vocabulaire clinique précis sans stigmatisation.
+- Intègre les réactions comportementales (motivation, anxiété, stratégies) dans l'analyse.
+- Fais des liens entre les domaines (points forts / points faibles).
+- Mentionne la disponibilité en fin de document.
+`;
 
     console.log('Prompt complet généré:', prompt);
 
-    // Appel à l'API Mistral (simulation pour l'instant)
-    // TODO: Remplacer par un vrai appel à l'API Mistral
-    const referenceNote = bilansAvecContenu && bilansAvecContenu.length > 0 
-      ? `\n\nNOTE: Ce bilan a été généré en tenant compte de ${bilansAvecContenu.length} bilans de référence pour maintenir la cohérence du style et des recommandations.`
-      : '';
-    
-           const mockBilan = `Contexte de l'évaluation
+    // Vérification de la configuration Mistral
+    const mistralApiKey = process.env.MISTRAL_API_KEY;
+    if (!mistralApiKey) {
+      console.error(
+        '❌ MISTRAL_API_KEY manquant dans les variables d’environnement serveur'
+      );
+      throw new Error('MISTRAL_API_KEY missing');
+    }
+
+    // Appel à l'API Mistral
+    try {
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => {
+        controller.abort();
+      }, 195000);
+
+      const mistralResponse = await fetch('https://api.mistral.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${mistralApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'mistral-large-latest',
+          messages: [
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          temperature: 0.3,
+          max_tokens: 4000
+        }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(abortTimer);
+
+      if (!mistralResponse.ok) {
+        const errorText = await mistralResponse.text();
+        console.error(
+          `❌ Erreur API Mistral (${mistralResponse.status}) :`,
+          errorText
+        );
+        throw new Error(`Erreur API Mistral: ${mistralResponse.status}`);
+      }
+
+      const mistralData = await mistralResponse.json();
+      const generatedBilan = mistralData.choices[0].message.content;
+
+      // Nettoyer le texte généré
+      const cleanedBilan = generatedBilan
+        .replace(/```markdown\n?/g, '')
+        .replace(/```\n?/g, '')
+        .replace(/\*\*/g, '')
+        .replace(/\*/g, '')
+        .replace(/#{1,6}\s*/g, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
+      const referenceNote = bilansAvecContenu && bilansAvecContenu.length > 0 
+        ? `\n\nNOTE: Ce bilan a été généré en tenant compte de ${bilansAvecContenu.length} bilans de référence pour maintenir la cohérence du style et des recommandations.`
+        : '';
+
+      const finalBilan = cleanedBilan + referenceNote;
+
+      return NextResponse.json({
+        success: true,
+        bilan: finalBilan,
+        message: 'Bilan généré avec succès'
+      });
+    } catch (error) {
+      let errorDetails = 'Unknown error';
+
+      if ((error as Error).name === 'AbortError') {
+        console.error('⏱️ Requête Mistral annulée pour dépassement de temps');
+        errorDetails = 'Timeout (AbortError)';
+      } else {
+        console.error('Erreur lors de la génération du bilan:', error);
+        if (error instanceof Error) {
+          errorDetails = error.message;
+        } else if (typeof error === 'string') {
+          errorDetails = error;
+        }
+      }
+      
+      // Fallback vers un bilan de base en cas d'erreur
+      const fallbackBilan = `Contexte de l'évaluation
 
 ${patient.prenom} est âgé de ${age} ans ${monthDiff} mois lors de son évaluation psychologique.
 
@@ -350,7 +534,7 @@ Au subtest Code, qui évalue la vitesse de traitement et la coordination visuomo
 Au subtest Symboles, qui évalue l'identification et l'appariement visuels, sollicitant la vitesse de traitement, le contrôle inhibiteur et l'attention soutenue, ${wiscData.ivt_symbole_obs || 'Performance à évaluer selon les observations cliniques'}.
 
 CONCLUSION
-L'évaluation psychologique réalisée ce jour met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués. ${wiscData.conclusion || 'Les résultats sont à interpréter en tenant compte du contexte clinique et des observations comportementales.'}${referenceNote}
+L'évaluation psychologique réalisée ce jour met en évidence un fonctionnement cognitif avec des spécificités selon les domaines évalués. ${wiscData.conclusion || 'Les résultats sont à interpréter en tenant compte du contexte clinique et des observations comportementales.'}
 
 Nous restons à la disposition de la famille et de l'ensemble des intervenants pour tout renseignement complémentaire.
 
@@ -358,11 +542,13 @@ PSYCHOLOGUE
 Psychologue
 ${new Date().toLocaleDateString('fr-FR')}`;
 
-    return NextResponse.json({
-      success: true,
-      bilan: mockBilan,
-      message: 'Bilan généré avec succès'
-    });
+      return NextResponse.json({
+        success: false,
+        bilan: fallbackBilan,
+        message: 'Bilan généré avec succès (mode fallback)',
+        error: errorDetails
+      }, { status: 200 });
+    }
     
   } catch (error) {
     console.error('Erreur dans la génération WISC:', error);

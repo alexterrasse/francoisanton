@@ -38,7 +38,8 @@ export async function GET(request: Request) {
     
     if (!error) {
       console.log('DEBUG: Auth callback - Session établie avec succès')
-      return NextResponse.redirect(`${origin}${next}`)
+      // Rediriger vers /app avec un paramètre pour forcer la vérification du paywall
+      return NextResponse.redirect(`${origin}${next}?verified=true`)
     }
   }
 

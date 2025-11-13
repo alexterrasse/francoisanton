@@ -41,20 +41,26 @@ export async function POST(request: NextRequest) {
     console.log('✅ BYPASS AUTH - User ID:', userId);
 
     // Vérifier et activer le code testeur
-    console.log('🔍 API tester/validate - Recherche du code:', code.trim());
+    console.log('🔍 API tester/validate - Recherche du code:', code.trim().toUpperCase());
     const { data: codeData, error: codeError } = await supabase
       .from('tester_codes')
       .select('*')
-      .eq('code', code.trim())
+      .eq('code', code.trim().toUpperCase())
       .eq('is_active', true)
-      .single();
+      .maybeSingle();
     
-    console.log('🔍 API tester/validate - Résultat recherche:', { codeData, codeError });
+    console.log('🔍 API tester/validate - Résultat recherche:', { 
+      codeData: codeData ? { id: codeData.id, code: codeData.code, name: codeData.name } : null, 
+      codeError: codeError ? { message: codeError.message, code: codeError.code } : null 
+    });
 
-    console.log('Résultat requête code:', { codeData, codeError });
+    if (codeError) {
+      console.error('❌ API tester/validate - Erreur lors de la recherche du code:', codeError);
+      return NextResponse.json({ error: 'Erreur lors de la vérification du code.' }, { status: 500 });
+    }
 
-    if (codeError || !codeData) {
-      console.log('❌ API tester/validate - Code invalide:', { codeError, codeData });
+    if (!codeData) {
+      console.log('❌ API tester/validate - Code non trouvé ou inactif:', code.trim().toUpperCase());
       return NextResponse.json({ error: 'Code invalide ou inactif.' }, { status: 400 });
     }
     
@@ -85,20 +91,86 @@ export async function POST(request: NextRequest) {
     //   return NextResponse.json({ error: 'Vous avez déjà utilisé ce code.' }, { status: 400 });
     // }
 
-    // Mettre à jour l'utilisateur
-    const { error: userError } = await supabase
+    // Vérifier si l'utilisateur existe dans la table users, sinon le créer
+    // Récupérer aussi l'email pour la notification
+    const { data: existingUser, error: checkError } = await supabase
       .from('users')
-      .update({
-        is_tester: true,
-        tester_code_id: codeData.id,
-        tester_activated_at: new Date().toISOString(),
-        tester_expires_at: codeData.expires_at
-      })
-      .eq('id', userId);
+      .select('id, email')
+      .eq('id', userId)
+      .maybeSingle();
 
-    if (userError) {
-      console.error('Erreur mise à jour utilisateur:', userError);
-      return NextResponse.json({ error: 'Erreur lors de l\'activation du code.' }, { status: 500 });
+    if (checkError) {
+      console.error('Erreur vérification utilisateur:', checkError);
+      return NextResponse.json({ error: 'Erreur lors de la vérification de l\'utilisateur.' }, { status: 500 });
+    }
+
+    // Récupérer les informations de l'utilisateur pour la notification
+    let userEmail = 'Email non disponible';
+    let userName = 'Utilisateur';
+    
+    // Essayer de récupérer l'email depuis la table users
+    if (existingUser?.email) {
+      userEmail = existingUser.email;
+      userName = existingUser.email.split('@')[0];
+    } else {
+      // Si pas d'email dans users, essayer de récupérer depuis auth.users avec service role
+      try {
+        const { createServiceClient } = await import('@/lib/supabase/server');
+        const serviceClient = await createServiceClient();
+        const { data: authUser, error: authError } = await serviceClient.auth.admin.getUserById(userId);
+        
+        if (!authError && authUser?.user?.email) {
+          userEmail = authUser.user.email;
+          userName = authUser.user.user_metadata?.full_name || 
+                     authUser.user.user_metadata?.name || 
+                     authUser.user.email.split('@')[0] || 
+                     userName;
+        }
+      } catch (error) {
+        console.error('Erreur récupération email depuis auth:', error);
+      }
+    }
+
+    if (!existingUser) {
+      // Créer l'utilisateur dans la table users s'il n'existe pas
+      console.log('🔍 Création de l\'utilisateur dans la table users');
+      const { error: createError } = await supabase
+        .from('users')
+        .insert({
+          id: userId,
+          email: userEmail !== 'Email non disponible' ? userEmail : null,
+          is_tester: true,
+          tester_code_id: codeData.id,
+          tester_activated_at: new Date().toISOString(),
+          tester_expires_at: codeData.expires_at,
+          subscription_status: null,
+          stripe_customer_id: null,
+          stripe_subscription_id: null
+        });
+
+      if (createError) {
+        console.error('Erreur création utilisateur:', createError);
+        return NextResponse.json({ error: 'Erreur lors de la création de l\'utilisateur.' }, { status: 500 });
+      }
+      console.log('✅ Utilisateur créé dans la table users');
+    } else {
+      // Mettre à jour l'utilisateur existant
+      console.log('🔍 Mise à jour de l\'utilisateur existant');
+      const { error: userError } = await supabase
+        .from('users')
+        .update({
+          is_tester: true,
+          tester_code_id: codeData.id,
+          tester_activated_at: new Date().toISOString(),
+          tester_expires_at: codeData.expires_at
+        })
+        .eq('id', userId);
+
+      if (userError) {
+        console.error('Erreur mise à jour utilisateur:', userError);
+        return NextResponse.json({ error: 'Erreur lors de l\'activation du code.' }, { status: 500 });
+      }
+      console.log('✅ Utilisateur mis à jour');
     }
 
     // Enregistrer l'utilisation
@@ -124,8 +196,8 @@ export async function POST(request: NextRequest) {
     // Envoyer une notification admin
     try {
       await sendTesterActivationNotification({
-        userEmail: 'test@example.com', // TODO: Récupérer l'email de l'utilisateur
-        userName: 'Utilisateur Test', // TODO: Récupérer le nom de l'utilisateur
+        userEmail: userEmail,
+        userName: userName,
         code: code.trim(),
         codeName: codeData.name,
         expiresAt: codeData.expires_at

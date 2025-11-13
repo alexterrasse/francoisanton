@@ -69,8 +69,8 @@ async function sendFeedbackEmail({ message, userId, page, timestamp, userAgent }
 }) {
   // Configuration pour l'envoi d'email
   const emailData = {
-    from: 'Redakia Feedback <onboarding@resend.dev>',
-    to: 'alexandreterrasse.france@gmail.com',
+    from: 'Redakia Feedback <contact@redakia.com>',
+    to: 'contact@redakia.com',
     subject: `[Redakia Feedback] Nouveau message de ${userId}`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">

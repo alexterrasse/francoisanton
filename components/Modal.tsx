@@ -62,8 +62,8 @@ export default function Modal({
   const { icon, bgColor, borderColor, iconBg, iconColor } = getIconAndColors();
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full border border-white/20">
+    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
+      <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-md w-full border border-white/20 animate-in zoom-in-95 duration-200">
         <div className="p-8">
           <div className="flex items-center mb-6">
             <div className="flex-shrink-0">

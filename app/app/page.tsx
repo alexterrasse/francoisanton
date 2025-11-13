@@ -1,22 +1,17 @@
 "use client";
 
-// Marquer comme dynamique pour éviter le cache
-export const dynamic = 'force-dynamic';
-
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { supabase } from "@/lib/supabase/browser";
 import { User } from "@supabase/supabase-js";
-import { Loader2, LogOut, Plus, User as UserIcon, Calendar, Clock, MoreVertical, Edit, Archive, Trash2, Upload, FileText, X, Settings, Gift } from "lucide-react";
-import ReferencePDFViewer from "@/components/ReferencePDFViewer";
-import Modal from '@/components/Modal';
-import ConfirmModal from '@/components/ConfirmModal';
-import { useModal } from '@/hooks/useModal';
-import { useAccess } from '@/hooks/useAccess';
+import { Loader2, LogOut, Plus, User as UserIcon, Calendar, Clock, MoreVertical, Edit, Archive, Trash2, Upload, FileText, X, FolderOpen, AlertTriangle } from "lucide-react";
+import UnifiedModal from '@/components/UnifiedModal';
+import UnifiedConfirmModal from '@/components/UnifiedConfirmModal';
 import PaywallModal from '@/components/PaywallModal';
+import { useAccess } from '@/hooks/useAccess';
 
 // Schéma de validation pour le formulaire de patient
 const patientSchema = z.object({
@@ -39,9 +34,15 @@ export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const { hasAccess, isTester, isTesterValid, loading: accessLoading } = useAccess();
-  const [showPaywall, setShowPaywall] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  // Par défaut, on affiche le paywall jusqu'à ce que l'accès soit confirmé
+  const [checkingAccess, setCheckingAccess] = useState(true);
+  const [hasAccess, setHasAccess] = useState(false); // Par défaut, pas d'accès
+  const isCheckingAccessRef = useRef(false); // Protection contre les appels multiples (useRef pour éviter les re-renders)
+  const hasCheckedAccessRef = useRef(false); // Flag pour savoir si on a déjà vérifié l'accès une fois
+  
+  // Vérifier l'accès (testeur ou abonnement Stripe) - utilisé comme backup
+  const accessStatus = useAccess();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [creatingPatient, setCreatingPatient] = useState(false);
@@ -52,14 +53,29 @@ export default function DashboardPage() {
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
   const [updatingPatient, setUpdatingPatient] = useState(false);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState<Patient | null>(null);
-  const { modal, confirmModal, showModal: showAppModal, showConfirm, closeModal, closeConfirmModal } = useModal();
   
   // États pour l'upload de bilans de référence
   const [showUploadModal, setShowUploadModal] = useState(false);
-  const [showReferenceModal, setShowReferenceModal] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [referenceFiles, setReferenceFiles] = useState<any[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  
+  // États pour l'option texte
+  const [showTextReferenceModal, setShowTextReferenceModal] = useState(false);
+  const [referenceText, setReferenceText] = useState('');
+  const [savingText, setSavingText] = useState(false);
+  const [referenceProtocolType, setReferenceProtocolType] = useState<'WISC' | 'WAIS'>('WISC');
+  const protocolTypeLabels = {
+    WISC: 'WISC-V',
+    WAIS: 'WAIS-IV',
+  } as const;
+  const resolveProtocolTypeLabel = (value?: string | null) => {
+    const key = (value || 'WISC').toUpperCase();
+    if (key === 'WAIS') {
+      return protocolTypeLabels.WAIS;
+    }
+    return protocolTypeLabels.WISC;
+  };
 
   // Fermer le menu en cliquant dans le vide
   useEffect(() => {
@@ -125,56 +141,39 @@ export default function DashboardPage() {
     return parts.length > 0 ? parts.join(', ') : '0 jour';
   };
 
-  // Charger les patients avec sécurisation
-  const loadPatients = async () => {
-    if (!user) {
-      console.log('⚠️ loadPatients appelé mais user non défini');
-      return;
-    }
+  // Charger les patients - mémorisé avec useCallback
+  const loadPatients = useCallback(async (targetUserId?: string) => {
+    const effectiveUserId = targetUserId ?? user?.id;
+    if (!effectiveUserId) return;
     
     try {
-      console.log('🔍 Chargement des patients pour user_id:', user.id);
-      
       const { data, error } = await supabase
         .from('patients')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('user_id', effectiveUserId)
         .order('prenom', { ascending: true }); // Tri alphabétique par prénom
 
       if (error) {
-        console.error('❌ Erreur lors du chargement des patients:', error);
-        console.error('Détails de l\'erreur:', error.message, error.details, error.hint);
-        setPatients([]); // S'assurer que la liste est vide en cas d'erreur
+        console.error('Erreur lors du chargement des patients:', error);
         return;
       }
 
-      console.log('✅ Patients chargés:', data?.length || 0, 'enregistrements');
       setPatients(data || []);
-      
-      // Sauvegarde automatique locale pour éviter les pertes
-      if (data && data.length > 0) {
-        localStorage.setItem('redakia_backup_patients', JSON.stringify({
-          data: data,
-          timestamp: new Date().toISOString(),
-          user_id: user.id
-        }));
-        console.log('💾 Sauvegarde locale créée');
-      }
-      
     } catch (error) {
-      console.error('❌ Erreur critique lors du chargement des patients:', error);
+      console.error('Erreur lors du chargement des patients:', error);
     }
-  };
+  }, [user]);
 
-  // Fonctions pour l'upload de bilans de référence
-  const loadReferenceFiles = async () => {
-    if (!user) return;
+  // Fonctions pour l'upload de bilans de référence - mémorisé avec useCallback
+  const loadReferenceFiles = useCallback(async (targetUserId?: string) => {
+    const effectiveUserId = targetUserId ?? user?.id;
+    if (!effectiveUserId) return;
     
     try {
       const { data, error } = await supabase
         .from('bilans_reference')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('user_id', effectiveUserId)
         .order('uploaded_at', { ascending: false });
       
       if (error) {
@@ -186,83 +185,185 @@ export default function DashboardPage() {
     } catch (error) {
       console.error('Erreur lors du chargement des fichiers:', error);
     }
-  };
+  }, [user]);
+
+  // Fonction pour vérifier l'accès (réutilisable) - mémorisée avec useCallback
+  const checkUserAccess = useCallback(async (userId: string, forceCheck: boolean = false) => {
+    // Protection contre les appels multiples simultanés
+    if (isCheckingAccessRef.current) {
+      console.log('⏸️ Vérification déjà en cours, ignorée');
+      return;
+    }
+    
+    // Si on a déjà vérifié l'accès et qu'on ne force pas, ne pas revérifier
+    if (!forceCheck && hasCheckedAccessRef.current) {
+      console.log('⏸️ Accès déjà vérifié, ignoré (utiliser forceCheck=true pour forcer)');
+      return;
+    }
+    
+    console.log('🔍 Vérification accès pour user:', userId, 'forceCheck:', forceCheck);
+    isCheckingAccessRef.current = true;
+    setCheckingAccess(true);
+    setHasAccess(false);
+    
+    try {
+      // Attendre un peu si on vient du callback pour laisser la session se stabiliser
+      if (forceCheck) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('is_tester, tester_expires_at, subscription_status')
+        .eq('id', userId)
+        .maybeSingle();
+      
+      console.log('🔍 Vérification accès dans checkUserAccess:', { userData, userError });
+      
+      if (userError) {
+        console.error('❌ Erreur lors de la vérification:', userError);
+        // En cas d'erreur, afficher le paywall par sécurité
+        setHasAccess(false);
+        setCheckingAccess(false);
+        isCheckingAccessRef.current = false;
+        hasCheckedAccessRef.current = true;
+        return;
+      }
+      
+      if (!userData) {
+        // Nouveau compte = pas d'accès = afficher le paywall
+        console.log('✅ Nouveau compte détecté - pas d\'entrée dans users - PAYWALL AFFICHÉ');
+        setHasAccess(false);
+        setCheckingAccess(false);
+        isCheckingAccessRef.current = false;
+        hasCheckedAccessRef.current = true;
+        return;
+      }
+      
+      // Utilisateur existe dans la table users - vérifier l'accès
+      // Vérifier si testeur valide
+      const isTesterValid = userData.is_tester && 
+        (!userData.tester_expires_at || new Date(userData.tester_expires_at) > new Date());
+      
+      // Vérifier si abonnement Stripe actif
+      const hasStripeSubscription = userData.subscription_status === 'active';
+      
+      const userHasAccess = isTesterValid || hasStripeSubscription;
+      
+      console.log('🔍 Accès vérifié:', {
+        isTesterValid,
+        hasStripeSubscription,
+        userHasAccess
+      });
+      
+      setHasAccess(userHasAccess);
+      setCheckingAccess(false);
+      isCheckingAccessRef.current = false;
+      hasCheckedAccessRef.current = true; // Marquer qu'on a vérifié
+      
+      // Si l'utilisateur a accès, charger les données
+      if (userHasAccess) {
+        loadPatients(userId);
+        loadReferenceFiles(userId);
+      }
+    } catch (error) {
+      console.error('Erreur vérification accès:', error);
+      setHasAccess(false);
+      setCheckingAccess(false);
+      isCheckingAccessRef.current = false;
+      hasCheckedAccessRef.current = true;
+    }
+  }, [loadPatients, loadReferenceFiles]); // Retirer hasAccess des dépendances pour éviter les boucles
 
   useEffect(() => {
+    // Ne vérifier qu'une seule fois au montage du composant
+    if (hasCheckedAccessRef.current) {
+      console.log('⏸️ Accès déjà vérifié, ignoré dans useEffect');
+      return;
+    }
+    
     // Vérifier l'état de connexion
     const checkAuth = async () => {
-      try {
-        const { data: { user }, error } = await supabase.auth.getUser();
-        console.log('Auth check:', { user: !!user, error });
-        
-        if (error) {
-          console.error('Auth error:', error);
+      const { data: { user }, error } = await supabase.auth.getUser();
+      
+      if (error) {
+        // Ignorer les erreurs de refresh token expiré (normal si session expirée)
+        if (error.message?.includes('Refresh Token') || error.message?.includes('refresh_token')) {
+          // Session expirée, rediriger vers la page d'auth
           router.replace("/auth");
+          setLoading(false);
           return;
         }
-        
-        if (!user) {
-          console.log('No user, redirecting to auth');
-          router.replace("/auth");
-          return;
-        }
-        
-        setUser(user);
-        setLoading(false);
-        
-          // Charger les données immédiatement après avoir défini l'utilisateur
-          loadPatients();
-          loadReferenceFiles();
-      } catch (error) {
-        console.error('Auth check failed:', error);
+        console.error('Erreur de session:', error);
         router.replace("/auth");
+        setLoading(false);
+        return;
+      }
+      
+      setUser(user);
+      setLoading(false);
+      
+      if (!user) {
+        router.replace("/auth");
+      } else {
+        // Vérifier si on vient du callback de vérification d'email
+        const searchParams = new URLSearchParams(window.location.search);
+        const verified = searchParams.get('verified');
+        
+        if (verified === 'true') {
+          console.log('✅ Arrivée depuis le callback de vérification d\'email - vérification forcée');
+          // Nettoyer l'URL
+          router.replace('/app');
+          // Forcer la vérification avec un délai pour laisser la session se stabiliser
+          checkUserAccess(user.id, true);
+        } else {
+          // Vérification normale (une seule fois)
+          checkUserAccess(user.id, false);
+        }
       }
     };
-
+    
     checkAuth();
-  }, []);
 
-  // Vérifier l'accès une fois que l'authentification est chargée
-  useEffect(() => {
-    if (!loading && !accessLoading) {
-      if (!hasAccess) {
-        // Afficher la modal de paywall
-        setShowPaywall(true);
-      }
-    }
-  }, [loading, accessLoading, hasAccess]);
-
-  useEffect(() => {
-
-    // Écouter les changements d'état
+    // Écouter les changements d'état - seulement pour SIGNED_IN et SIGNED_OUT
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        console.log('Auth state change:', { event, user: !!session?.user });
+      async (event, session) => {
+        console.log('🔍 Auth state change:', event, session?.user?.id);
         
+        // Ignorer les erreurs de refresh token dans les événements d'auth
         if (event === 'SIGNED_OUT' || !session?.user) {
-          setUser(null);
+          // Réinitialiser le flag si l'utilisateur se déconnecte
+          hasCheckedAccessRef.current = false;
           router.replace("/auth");
-        } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          return;
+        }
+        
+        // Ne vérifier l'accès que lors de la première connexion (SIGNED_IN)
+        // Ignorer TOKEN_REFRESHED pour éviter les boucles infinies
+        if (session?.user && event === 'SIGNED_IN' && !hasCheckedAccessRef.current) {
           setUser(session.user);
           setLoading(false);
-          
-          // Charger les données immédiatement après avoir défini l'utilisateur
-          loadPatients();
-          loadReferenceFiles();
+          // Vérifier l'accès après connexion (une seule fois)
+          console.log('🔍 Vérification accès après SIGNED_IN');
+          checkUserAccess(session.user.id, false);
         }
       }
     );
 
     return () => subscription.unsubscribe();
-  }, [router]);
+  }, []); // Dépendances vides - ne s'exécute qu'une fois au montage
 
-  // Charger les patients quand l'utilisateur change
-  useEffect(() => {
-    if (user && !loading) {
-      console.log('🔄 Utilisateur changé, rechargement des patients');
-      loadPatients();
+  // Callback pour forcer une nouvelle vérification après activation du code testeur
+  const handleAccessGranted = useCallback(async () => {
+    console.log('✅ Accès accordé - forcer une nouvelle vérification');
+    // Réinitialiser le flag pour forcer une nouvelle vérification
+    hasCheckedAccessRef.current = false;
+    isCheckingAccessRef.current = false;
+    if (user) {
+      // Forcer une nouvelle vérification
+      await checkUserAccess(user.id, true);
     }
-  }, [user, loading]);
+  }, [user, checkUserAccess]);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -299,7 +400,7 @@ export default function DashboardPage() {
       setSuccessMessage("Dossier créé avec succès !");
       setShowModal(false);
       form.reset();
-      loadPatients(); // Recharger la liste
+      loadPatients(user.id); // Recharger la liste
       
       // Masquer le message de succès après 3 secondes
       setTimeout(() => setSuccessMessage(null), 3000);
@@ -349,7 +450,7 @@ export default function DashboardPage() {
       setSuccessMessage("Dossier modifié avec succès !");
       setEditingPatient(null);
       editForm.reset();
-      loadPatients(); // Recharger la liste
+      loadPatients(user.id); // Recharger la liste
       
       setTimeout(() => setSuccessMessage(null), 3000);
     } catch (error) {
@@ -428,7 +529,7 @@ export default function DashboardPage() {
       }
 
       setSuccessMessage(`${showArchiveConfirm.prenom} ${showArchiveConfirm.nom} archivé avec succès !`);
-      loadPatients();
+      loadPatients(user.id);
       setShowArchiveConfirm(null);
       
       setTimeout(() => setSuccessMessage(null), 3000);
@@ -468,7 +569,8 @@ export default function DashboardPage() {
     }
   };
 
-  if (loading) {
+  // Afficher le chargement si l'utilisateur n'est pas encore chargé
+  if (loading || !user) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
@@ -479,12 +581,30 @@ export default function DashboardPage() {
     );
   }
 
+  // Afficher le paywall uniquement une fois la vérification terminée
+  const showPaywall = !checkingAccess && !hasAccess;
+  const showContent = !checkingAccess && hasAccess;
+  
+  // Debug: afficher l'état d'accès
+  console.log('🔍 État d\'accès DASHBOARD:', {
+    checkingAccess,
+    hasAccess,
+    accessStatusHasAccess: accessStatus.hasAccess,
+    accessStatusLoading: accessStatus.loading,
+    showPaywall,
+    user: user?.email,
+    userId: user?.id
+  });
+  
+  // FORCER l'affichage du paywall pour debug
+  console.log('🔍 PAYWALL DEVRAIT S\'AFFICHER:', showPaywall);
+
   const handleFileUpload = async (files: FileList) => {
     if (!user) return;
     
     // Vérifier la limite de 10 fichiers
     if (referenceFiles.length + files.length > 10) {
-      showAppModal('Limite atteinte', 'Vous ne pouvez pas avoir plus de 10 fichiers de référence.', 'warning');
+      alert('Vous ne pouvez pas avoir plus de 10 fichiers de référence.');
       return;
     }
     
@@ -494,13 +614,13 @@ export default function DashboardPage() {
       for (const file of Array.from(files)) {
         // Vérifier que c'est un PDF
         if (file.type !== 'application/pdf') {
-          showAppModal('Format invalide', `Le fichier ${file.name} n'est pas un PDF.`, 'warning');
+          alert(`Le fichier ${file.name} n'est pas un PDF.`);
           continue;
         }
         
         // Vérifier la taille (max 10MB)
         if (file.size > 10 * 1024 * 1024) {
-          showAppModal('Fichier trop volumineux', `Le fichier ${file.name} est trop volumineux (max 10MB).`, 'warning');
+          alert(`Le fichier ${file.name} est trop volumineux (max 10MB).`);
           continue;
         }
         
@@ -514,7 +634,7 @@ export default function DashboardPage() {
         
         if (uploadError) {
           console.error('Erreur upload:', uploadError);
-          showAppModal('Erreur d\'upload', `Erreur lors de l'upload de ${file.name}`, 'error');
+          alert(`Erreur lors de l'upload de ${file.name}`);
           continue;
         }
         
@@ -525,7 +645,8 @@ export default function DashboardPage() {
             user_id: user.id,
             file_name: file.name,
             file_path: uploadData.path,
-            file_size: file.size
+            file_size: file.size,
+            protocol_type: referenceProtocolType,
           });
         
         if (insertError) {
@@ -542,23 +663,61 @@ export default function DashboardPage() {
       
     } catch (error) {
       console.error('Erreur lors de l\'upload:', error);
-      showAppModal('Erreur', 'Erreur lors de l\'upload des fichiers', 'error');
+      alert('Erreur lors de l\'upload des fichiers');
     } finally {
       setUploading(false);
     }
   };
 
-  const deleteReferenceFile = async (fileId: string, filePath: string) => {
+  // Sauvegarder du texte de référence
+  const saveReferenceText = async () => {
+    if (!user || !referenceText.trim()) return;
+
+    setSavingText(true);
+    
+    try {
+      const { error } = await supabase
+        .from('bilans_reference')
+        .insert({
+          user_id: user.id,
+          file_name: 'Texte de référence',
+          file_path: null, // Pas de fichier, juste du texte
+          file_size: referenceText.length,
+          content: referenceText.trim(),
+          protocol_type: referenceProtocolType,
+        });
+
+      if (error) {
+        console.error('Erreur sauvegarde texte:', error);
+        alert('Erreur lors de la sauvegarde du texte');
+        return;
+      }
+
+      await loadReferenceFiles();
+      setReferenceText('');
+      setShowTextReferenceModal(false);
+      alert('Texte de référence sauvegardé avec succès !');
+    } catch (error) {
+      console.error('Erreur générale:', error);
+      alert('Erreur lors de la sauvegarde');
+    } finally {
+      setSavingText(false);
+    }
+  };
+
+  const deleteReferenceFile = async (fileId: string, filePath?: string | null) => {
     if (!user) return;
     
     try {
       // Supprimer de Supabase Storage
-      const { error: storageError } = await supabase.storage
-        .from('bilans-reference')
-        .remove([filePath]);
-      
-      if (storageError) {
-        console.error('Erreur suppression storage:', storageError);
+      if (filePath) {
+        const { error: storageError } = await supabase.storage
+          .from('bilans-reference')
+          .remove([filePath]);
+        
+        if (storageError) {
+          console.error('Erreur suppression storage:', storageError);
+        }
       }
       
       // Supprimer les métadonnées
@@ -579,7 +738,7 @@ export default function DashboardPage() {
       
     } catch (error) {
       console.error('Erreur lors de la suppression:', error);
-      showAppModal('Erreur', 'Erreur lors de la suppression du fichier', 'error');
+      alert('Erreur lors de la suppression du fichier');
     }
   };
 
@@ -607,84 +766,64 @@ export default function DashboardPage() {
     return null; // Redirection en cours
   }
 
-         return (
-           <main className="min-h-screen bg-gradient-to-br from-redakia-bg-primary to-blue-50">
-             <div className="max-w-7xl mx-auto py-12 px-6 sm:px-8 lg:px-10">
+  return (
+           <main className="min-h-screen bg-redakia-bg-primary">
+             {/* Afficher un écran d'attente pendant la vérification d'accès */}
+             {checkingAccess && (
+               <div className="min-h-screen flex items-center justify-center">
+                 <div className="text-center space-y-3">
+                   <Loader2 className="animate-spin h-8 w-8 mx-auto text-black" />
+                   <p className="text-redakia-text-secondary">Vérification de l’accès…</p>
+                 </div>
+               </div>
+             )}
+
+             {/* Masquer le contenu si l'accès n'est pas accordé */}
+             {showContent && (
+             <>
+             <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
                {/* En-tête professionnel */}
-               <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-6 mb-12">
-                 <div className="space-y-4">
-                   <h1 className="text-4xl font-bold text-redakia-text-primary">
-                     Dossiers patients
-                   </h1>
+               <div className="flex justify-between items-center mb-10">
+                 <div className="space-y-2">
+                   <h1 className="text-3xl font-bold text-redakia-text-primary">
+                Dossiers patients
+              </h1>
                    <div className="text-redakia-text-secondary flex items-center">
-                     <div className="w-3 h-3 bg-green-500 rounded-full mr-3 animate-pulse"></div>
-                     <span>Connecté en tant que</span>
-                     <span className="font-semibold text-redakia-primary ml-2">{user.email}</span>
-                   </div>
+                     <div className="w-2 h-2 bg-redakia-success rounded-full mr-2"></div>
+                     Connecté en tant que <span className="font-medium text-redakia-primary ml-1">{user.email}</span>
+            </div>
                  </div>
-                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 lg:flex-shrink-0">
-                   {/* Actions principales - Bouton principal */}
-                   <button
-                     onClick={() => setShowModal(true)}
-                     className="group bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-bold text-base shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center space-x-2 justify-center w-full sm:w-auto"
-                   >
-                     <Plus className="h-4 w-4" />
-                     <span>Nouveau dossier</span>
-                   </button>
-                   
-                   {/* Actions secondaires - Groupe compact */}
-                   <div className="flex items-center gap-2 flex-wrap">
-                     {/* Boutons admin pour l'admin */}
-                     {user?.email === 'alexandreterrasse.france@gmail.com' && (
-                       <button
-                         onClick={() => router.push("/app/admin")}
-                         className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-purple-50 hover:text-purple-700"
-                         title="Administration"
-                       >
-                         <Settings className="h-4 w-4" />
-                         <span className="hidden sm:inline text-sm">Admin</span>
-                       </button>
-                     )}
-                     
-                     {/* Bouton compte */}
-                     <button
-                       onClick={() => router.push("/app/account")}
-                       className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-blue-50 hover:text-blue-700"
-                       title="Mon compte"
-                     >
-                       <UserIcon className="h-4 w-4" />
-                       <span className="hidden sm:inline text-sm">Compte</span>
-                     </button>
-                     
-                     {/* Bouton références */}
-                     <button
-                       onClick={() => setShowReferenceModal(true)}
-                       className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-green-50 hover:text-green-700"
-                       title="Bilans de référence"
-                     >
-                       <Upload className="h-4 w-4" />
-                       <span className="hidden sm:inline text-sm">Références</span>
-                     </button>
-                     
-                     {/* Bouton archives */}
-                     <button
-                       onClick={() => router.push("/app/archives")}
-                       className="group bg-white/90 backdrop-blur-sm text-gray-700 px-3 py-2 rounded-lg font-semibold shadow-md hover:shadow-lg hover:scale-105 transition-all duration-300 flex items-center space-x-1 border border-gray-200 hover:bg-orange-50 hover:text-orange-700"
-                       title="Archives"
-                     >
-                       <Archive className="h-4 w-4" />
-                       <span className="hidden sm:inline text-sm">Archives</span>
-                     </button>
-                   </div>
-                 </div>
+                 <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowUploadModal(true)}
+                     className="redakia-button-secondary"
+              >
+                     <Upload className="h-4 w-4 mr-2" />
+                Bilans de référence
+              </button>
+              <button
+                onClick={() => router.push("/app/archives")}
+                     className="redakia-button-secondary"
+              >
+                     <Archive className="h-4 w-4 mr-2" />
+                Archives
+              </button>
+              <button
+                onClick={() => setShowModal(true)}
+                     className="redakia-button-primary"
+              >
+                     <Plus className="h-4 w-4 mr-2" />
+                Nouveau dossier
+            </button>
+          </div>
           </div>
 
-               {/* Message de succès */}
-               {successMessage && (
+          {/* Message de succès */}
+          {successMessage && (
                  <div className="mb-6 bg-redakia-success-light border border-redakia-success rounded-xl p-4">
                    <p className="text-redakia-success font-medium">{successMessage}</p>
-                 </div>
-               )}
+            </div>
+          )}
 
           {/* Liste des patients */}
           <div className="bg-white shadow rounded-lg">
@@ -791,76 +930,75 @@ export default function DashboardPage() {
                 </div>
               </div>
             )}
-          </div>
         </div>
-
+          </div>
 
       {/* Modal de création de dossier */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-lg w-full p-8 border border-white/20">
-            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
-              Nouveau dossier patient
-            </h2>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <UnifiedModal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title="Nouveau dossier patient"
+        size="md"
+      >
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
                   Nom *
                 </label>
                 <input
                   {...form.register("nom")}
-                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-redakia-primary focus:border-transparent transition-all duration-200"
                   placeholder="Nom de famille"
                 />
                 {form.formState.errors.nom && (
-                  <p className="text-red-600 text-sm mt-2 font-medium">
+              <p className="text-red-500 text-sm mt-1">
                     {form.formState.errors.nom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
                   Prénom *
                 </label>
                 <input
                   {...form.register("prenom")}
-                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-redakia-primary focus:border-transparent transition-all duration-200"
                   placeholder="Prénom"
                 />
                 {form.formState.errors.prenom && (
-                  <p className="text-red-600 text-sm mt-2 font-medium">
+              <p className="text-red-500 text-sm mt-1">
                     {form.formState.errors.prenom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
                   Date de naissance *
                 </label>
                 <input
                   type="date"
                   {...form.register("date_naissance")}
-                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-redakia-primary focus:border-transparent transition-all duration-200"
                 />
                 {form.formState.errors.date_naissance && (
-                  <p className="text-red-600 text-sm mt-2 font-medium">
+              <p className="text-red-500 text-sm mt-1">
                     {form.formState.errors.date_naissance.message}
                   </p>
                 )}
                 {form.watch("date_naissance") && (
-                  <p className="text-sm text-gray-600 mt-2 font-medium">
+                  <p className="text-sm text-gray-600 mt-1">
                     Âge : {calculateAge(form.watch("date_naissance"))} ans
                   </p>
                 )}
               </div>
 
-              <div className="flex gap-4 pt-6">
+          <div className="flex gap-3 pt-6">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
+              className="flex-1 bg-gradient-to-r from-gray-100 to-gray-200 hover:from-gray-200 hover:to-gray-300 text-gray-700 px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:scale-105"
                   disabled={creatingPatient}
                 >
                   Annuler
@@ -868,156 +1006,112 @@ export default function DashboardPage() {
                 <button
                   type="submit"
                   disabled={creatingPatient}
-                  className="group flex-1 bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2"
+              className="flex-1 bg-gradient-to-r from-redakia-primary to-blue-600 hover:from-redakia-primary-dark hover:to-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {creatingPatient ? (
                     <>
                       <Loader2 className="animate-spin h-4 w-4" />
-                      Création...
+                      Création en cours...
                     </>
                   ) : (
                     "Créer le dossier"
                   )}
                 </button>
-              </div>
+            </div>
             </form>
-          </div>
-        </div>
-      )}
+      </UnifiedModal>
 
       {/* Modal de confirmation de suppression */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-md w-full p-8 border border-white/20">
-            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
-              Confirmer la suppression
-            </h2>
-            <p className="text-gray-600 mb-8">
-              Êtes-vous sûr de vouloir supprimer ce dossier patient ? Cette action est irréversible.
-            </p>
-            <div className="flex gap-4">
-              <button
-                onClick={() => setShowDeleteConfirm(null)}
-                className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
-                disabled={deletingPatient}
-              >
-                Annuler
-              </button>
-              <button
-                onClick={() => handleDeletePatient(showDeleteConfirm)}
-                disabled={deletingPatient}
-                className="group flex-1 bg-gradient-to-r from-red-500 to-red-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2"
-              >
-                {deletingPatient ? (
-                  <>
-                    <Loader2 className="animate-spin h-4 w-4" />
-                    Suppression...
-                  </>
-                ) : (
-                  "Supprimer"
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <UnifiedConfirmModal
+        isOpen={!!showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(null)}
+        onConfirm={() => handleDeletePatient(showDeleteConfirm!)}
+        title="Confirmer la suppression"
+        message="Êtes-vous sûr de vouloir supprimer ce dossier patient ? Cette action est irréversible."
+        type="error"
+        confirmText="Supprimer"
+        cancelText="Annuler"
+        isLoading={deletingPatient}
+      />
 
       {/* Modal de confirmation d'archivage */}
-      {showArchiveConfirm && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-md w-full p-8 border border-white/20">
-            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
-              Confirmer l'archivage
-            </h2>
-            <p className="text-gray-600 mb-8">
-              Êtes-vous sûr de vouloir archiver le dossier de <strong>{showArchiveConfirm.prenom} {showArchiveConfirm.nom}</strong> ? 
-              Le dossier sera déplacé vers les archives et ne sera plus visible dans la liste principale.
-            </p>
-            <div className="flex gap-4">
-              <button
-                onClick={() => setShowArchiveConfirm(null)}
-                className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={confirmArchivePatient}
-                className="group flex-1 bg-gradient-to-r from-orange-500 to-orange-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center justify-center gap-2"
-              >
-                <Archive className="h-4 w-4" />
-                Archiver
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <UnifiedConfirmModal
+        isOpen={!!showArchiveConfirm}
+        onClose={() => setShowArchiveConfirm(null)}
+        onConfirm={confirmArchivePatient}
+        title="Confirmer l'archivage"
+        message={`Êtes-vous sûr de vouloir archiver le dossier de ${showArchiveConfirm?.prenom} ${showArchiveConfirm?.nom} ? Le dossier sera déplacé vers les archives et ne sera plus visible dans la liste principale.`}
+        type="warning"
+        confirmText="Archiver"
+        cancelText="Annuler"
+      />
 
       {/* Modal d'édition */}
-      {editingPatient && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl max-w-lg w-full p-8 border border-white/20">
-            <h2 className="text-2xl font-bold text-redakia-text-primary mb-6">
-              Modifier le dossier
-            </h2>
-            <form onSubmit={editForm.handleSubmit(onEditSubmit)} className="space-y-6">
+      <UnifiedModal
+        isOpen={!!editingPatient}
+        onClose={() => setEditingPatient(null)}
+        title="Modifier le dossier"
+        size="md"
+      >
+            <form onSubmit={editForm.handleSubmit(onEditSubmit)} className="space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
                   Nom *
                 </label>
                 <input
                   {...editForm.register("nom")}
-                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-redakia-primary focus:border-transparent transition-all duration-200"
                   placeholder="Nom de famille"
                 />
                 {editForm.formState.errors.nom && (
-                  <p className="text-red-600 text-sm mt-2 font-medium">
+              <p className="text-red-500 text-sm mt-1">
                     {editForm.formState.errors.nom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
                   Prénom *
                 </label>
                 <input
                   {...editForm.register("prenom")}
-                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300 placeholder-gray-400"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-redakia-primary focus:border-transparent transition-all duration-200"
                   placeholder="Prénom"
                 />
                 {editForm.formState.errors.prenom && (
-                  <p className="text-red-600 text-sm mt-2 font-medium">
+              <p className="text-red-500 text-sm mt-1">
                     {editForm.formState.errors.prenom.message}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-redakia-text-primary mb-2">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
                   Date de naissance *
                 </label>
                 <input
                   type="date"
                   {...editForm.register("date_naissance")}
-                  className="w-full px-4 py-3 bg-white/50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-redakia-primary/20 focus:border-redakia-primary transition-all duration-300"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-redakia-primary focus:border-transparent transition-all duration-200"
                 />
                 {editForm.formState.errors.date_naissance && (
-                  <p className="text-red-600 text-sm mt-2 font-medium">
+              <p className="text-red-500 text-sm mt-1">
                     {editForm.formState.errors.date_naissance.message}
                   </p>
                 )}
                 {editForm.watch("date_naissance") && (
-                  <p className="text-sm text-gray-600 mt-2 font-medium">
+                  <p className="text-sm text-gray-600 mt-1">
                     Âge : {calculateAge(editForm.watch("date_naissance"))}
                   </p>
                 )}
               </div>
 
-              <div className="flex gap-4 pt-6">
+          <div className="flex gap-3 pt-6">
                 <button
                   type="button"
                   onClick={() => setEditingPatient(null)}
-                  className="group flex-1 px-6 py-3 text-gray-700 bg-white/80 backdrop-blur-sm border border-gray-200 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 hover:bg-gray-50"
+              className="flex-1 bg-gradient-to-r from-gray-100 to-gray-200 hover:from-gray-200 hover:to-gray-300 text-gray-700 px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:scale-105"
                   disabled={updatingPatient}
                 >
                   Annuler
@@ -1025,7 +1119,7 @@ export default function DashboardPage() {
                 <button
                   type="submit"
                   disabled={updatingPatient}
-                  className="group flex-1 bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2"
+              className="flex-1 bg-gradient-to-r from-redakia-primary to-blue-600 hover:from-redakia-primary-dark hover:to-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {updatingPatient ? (
                     <>
@@ -1038,37 +1132,71 @@ export default function DashboardPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </UnifiedModal>
 
       {/* Modal d'upload de bilans de référence */}
-      {showUploadModal && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-white/20">
-            <div className="p-6">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-semibold text-gray-900">
-                  Bilans de référence
-                </h2>
-                <button
-                  onClick={() => setShowUploadModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <X className="h-6 w-6" />
-                </button>
+      <UnifiedModal
+        isOpen={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        title="Bilans de référence"
+        size="xl"
+      >
+        {/* Message d'avertissement sur les données de santé */}
+        <div className="bg-amber-50 border-l-4 border-amber-400 p-4 mb-6 rounded-r-lg">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-amber-800 mb-1">
+                Avertissement important
+              </p>
+              <p className="text-sm text-amber-700">
+                Redakia n'est pas habilité pour les données de santé. Il est de la <strong>responsabilité du professionnel</strong> d'anonymiser les bilans avant de les déposer (suppression des noms, prénoms, dates de naissance et toute information permettant l'identification des patients).
+              </p>
+            </div>
+          </div>
               </div>
               
               <p className="text-gray-600 mb-6">
                 Déposez vos anciens bilans pour que l'IA s'en inspire uniquement pour le style d'écriture. 
-                Maximum 10 fichiers PDF (10MB chacun).
-              </p>
+          Maximum 10 fichiers PDF (10MB chacun) ou ajoutez du texte directement.
+        </p>
+
+        <div className="mb-6">
+          <p className="text-sm font-semibold text-gray-700 mb-2">Type de bilan à associer</p>
+          <div className="flex items-center gap-2">
+            {(['WISC', 'WAIS'] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setReferenceProtocolType(type)}
+                className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
+                  referenceProtocolType === type
+                    ? 'bg-gradient-to-r from-redakia-primary to-blue-600 text-white shadow-sm'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {protocolTypeLabels[type]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Boutons d'action */}
+        <div className="flex gap-3 mb-6">
+          <button
+            onClick={() => setShowTextReferenceModal(true)}
+            className="bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:scale-105 flex items-center gap-2"
+          >
+            <FileText className="h-4 w-4" />
+            Ajouter du texte
+          </button>
+        </div>
 
               {/* Zone de drag & drop */}
               <div
                 className={`border-2 border-dashed rounded-lg p-8 text-center mb-6 ${
                   dragActive 
-                    ? 'border-blue-500 bg-blue-50' 
+              ? 'border-redakia-primary bg-redakia-primary/5' 
                     : 'border-gray-300 hover:border-gray-400'
                 }`}
                 onDragEnter={handleDrag}
@@ -1094,7 +1222,7 @@ export default function DashboardPage() {
                 />
                 <label
                   htmlFor="file-upload"
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md cursor-pointer inline-block"
+            className="bg-gradient-to-r from-redakia-primary to-blue-600 hover:from-redakia-primary-dark hover:to-blue-700 text-white px-4 py-2 rounded-lg cursor-pointer inline-block font-medium transition-all duration-200 hover:scale-105"
                 >
                   {uploading ? 'Upload en cours...' : 'Sélectionner des fichiers'}
                 </label>
@@ -1117,11 +1245,14 @@ export default function DashboardPage() {
                               {(file.file_size / 1024 / 1024).toFixed(1)} MB • 
                               {new Date(file.uploaded_at).toLocaleDateString('fr-FR')}
                             </p>
+                            <span className="inline-flex items-center px-2 py-1 mt-1 rounded-full text-[11px] font-semibold bg-redakia-primary/10 text-redakia-primary-dark">
+                              {resolveProtocolTypeLabel(file.protocol_type)}
+                            </span>
                           </div>
                         </div>
                         <button
                           onClick={() => deleteReferenceFile(file.id, file.file_path)}
-                          className="text-red-600 hover:text-red-800 p-1"
+                    className="text-red-600 hover:text-red-800 p-1 rounded-lg hover:bg-red-50 transition-colors"
                           title="Supprimer"
                         >
                           <X className="h-4 w-4" />
@@ -1131,79 +1262,102 @@ export default function DashboardPage() {
                   </div>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+      </UnifiedModal>
 
-      {/* Modal de visualisation des bilans de référence */}
-      {showReferenceModal && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-white/20">
-            <div className="p-6">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-semibold text-gray-900">
-                  Bilans de référence
-                </h2>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setShowUploadModal(true)}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                  >
-                    <Upload className="h-4 w-4 mr-2 inline" />
-                    Ajouter des fichiers
-                  </button>
-                  <button
-                    onClick={() => setShowReferenceModal(false)}
-                    className="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-md text-sm font-medium"
-                  >
-                    Fermer
-                  </button>
-                </div>
-              </div>
-              
-              {user && (
-                <div className="max-h-96 overflow-y-auto">
-                  <ReferencePDFViewer userId={user.id} />
-                </div>
-              )}
+      {/* Modal d'ajout de texte de référence */}
+      <UnifiedModal
+        isOpen={showTextReferenceModal}
+        onClose={() => setShowTextReferenceModal(false)}
+        title="Ajouter du texte de référence"
+        size="lg"
+      >
+        <div className="space-y-4">
+          {/* Message d'avertissement sur les données de santé */}
+          <div className="bg-amber-50 border-l-4 border-amber-400 p-4 rounded-r-lg">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="text-sm font-medium text-amber-800 mb-1">
+                  Avertissement important
+                </p>
+                <p className="text-sm text-amber-700">
+                  Redakia n'est pas habilité pour les données de santé. Il est de la <strong>responsabilité du professionnel</strong> d'anonymiser les bilans avant de les déposer (suppression des noms, prénoms, dates de naissance et toute information permettant l'identification des patients).
+                </p>
             </div>
           </div>
         </div>
-      )}
-      
-      {/* Paywall Modal */}
+
+          <div>
+            <p className="text-sm font-semibold text-gray-700 mb-2">Type de bilan à associer</p>
+            <div className="flex items-center gap-2">
+              {(['WISC', 'WAIS'] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setReferenceProtocolType(type)}
+                  className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
+                    referenceProtocolType === type
+                      ? 'bg-gradient-to-r from-redakia-primary to-blue-600 text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {protocolTypeLabels[type]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-gray-600 text-sm">
+            Collez ici le contenu d'un bilan de référence pour que l'IA s'en inspire pour le style d'écriture.
+          </p>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Contenu du bilan de référence
+            </label>
+            <textarea
+              value={referenceText}
+              onChange={(e) => setReferenceText(e.target.value)}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-redakia-primary focus:border-transparent transition-all duration-200"
+              rows={12}
+              placeholder="Collez ici le contenu d'un bilan de référence..."
+            />
+          </div>
+          
+          <div className="flex gap-3 pt-4">
+            <button
+              onClick={() => setShowTextReferenceModal(false)}
+              className="flex-1 bg-gradient-to-r from-gray-100 to-gray-200 hover:from-gray-200 hover:to-gray-300 text-gray-700 px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:scale-105"
+            >
+              Annuler
+            </button>
+            <button
+              onClick={saveReferenceText}
+              disabled={savingText || !referenceText.trim()}
+              className="flex-1 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {savingText ? (
+                <>
+                  <Loader2 className="animate-spin h-4 w-4" />
+                  Sauvegarde...
+                </>
+              ) : (
+                'Sauvegarder'
+              )}
+            </button>
+          </div>
+        </div>
+      </UnifiedModal>
+
+             </>
+             )}
+
+      {/* Paywall Modal - Affiche si l'utilisateur n'a pas accès */}
       <PaywallModal
         isOpen={showPaywall}
-        onClose={() => {}} // Non fermable
-        onSubscriptionSuccess={() => {
-          setShowPaywall(false);
-          window.location.reload(); // Recharger pour mettre à jour l'accès
-        }}
-        onTesterSuccess={() => {
-          setShowPaywall(false);
-          window.location.reload(); // Recharger pour mettre à jour l'accès
-        }}
+        onAccessGranted={handleAccessGranted}
       />
-
-      {/* Modals */}
-      <Modal
-        isOpen={modal.isOpen}
-        onClose={closeModal}
-        title={modal.title}
-        type={modal.type}
-      >
-        <p>{modal.message}</p>
-      </Modal>
       
-      <ConfirmModal
-        isOpen={confirmModal.isOpen}
-        onClose={closeConfirmModal}
-        onConfirm={confirmModal.onConfirm}
-        title={confirmModal.title}
-        message={confirmModal.message}
-        type={confirmModal.type}
-      />
     </main>
   );
 }

@@ -1,204 +1,225 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { X, Check, Star, Gift, CreditCard, Shield, Zap } from 'lucide-react';
+import { useState } from 'react';
+import { X, CreditCard, Key } from 'lucide-react';
 import { supabase } from '@/lib/supabase/browser';
-import TesterCodeField from './TesterCodeField';
 
 interface PaywallModalProps {
   isOpen: boolean;
-  onClose: () => void;
-  onSubscriptionSuccess: () => void;
-  onTesterSuccess: () => void;
+  onClose?: () => void; // Optionnel car le paywall ne doit pas être fermable
+  onAccessGranted?: () => void;
 }
 
-export default function PaywallModal({ 
-  isOpen, 
-  onClose, 
-  onSubscriptionSuccess, 
-  onTesterSuccess 
-}: PaywallModalProps) {
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+export default function PaywallModal({ isOpen, onClose, onAccessGranted }: PaywallModalProps) {
+  const [testerCode, setTesterCode] = useState('');
+  const [validatingCode, setValidatingCode] = useState(false);
+  const [codeError, setCodeError] = useState('');
+  const [redirectingToStripe, setRedirectingToStripe] = useState(false);
 
-  const handleSubscribe = async () => {
-    setIsLoading(true);
-    setError('');
-    
+  // Debug
+  console.log('🔍 PaywallModal render - isOpen:', isOpen);
+
+  // Toujours rendre le composant pour qu'il puisse être affiché
+  if (!isOpen) {
+    console.log('🔍 PaywallModal - isOpen=false, ne pas afficher');
+    return null;
+  }
+
+  console.log('🔍 PaywallModal - AFFICHAGE DU PAYWALL');
+
+  const handleTesterCodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setValidatingCode(true);
+    setCodeError('');
+
     try {
-      // Récupérer l'utilisateur connecté
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      
-      if (userError || !user) {
-        setError('Vous devez être connecté pour vous abonner.');
-        setIsLoading(false);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setCodeError('Vous devez être connecté');
+        setValidatingCode(false);
         return;
       }
 
-      console.log('✅ User ID récupéré:', user.id);
+      console.log('🔍 Envoi du code testeur:', testerCode.trim(), 'pour user:', user.id);
+      
+      const response = await fetch('/api/tester/validate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          code: testerCode.trim(),
+          userId: user.id,
+        }),
+      });
 
-      // Rediriger vers Stripe Checkout
+      console.log('🔍 Réponse API reçue, status:', response.status);
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error('❌ Erreur API:', errorData);
+        setCodeError(errorData.error || 'Erreur lors de la validation du code');
+        setValidatingCode(false);
+        return;
+      }
+
+      const result = await response.json();
+      console.log('🔍 Résultat API:', result);
+
+      if (result.success) {
+        console.log('✅ Code accepté - accès activé');
+        // Code accepté, rafraîchir la page pour mettre à jour l'accès
+        if (onAccessGranted) {
+          onAccessGranted();
+        } else {
+          // Attendre un peu pour que la base de données soit mise à jour
+          setTimeout(() => {
+            window.location.reload();
+          }, 500);
+        }
+      } else {
+        console.error('❌ Code refusé:', result.error);
+        setCodeError(result.error || 'Code invalide ou expiré');
+        setValidatingCode(false);
+      }
+    } catch (error) {
+      console.error('Erreur validation code:', error);
+      setCodeError('Erreur lors de la validation du code');
+    } finally {
+      setValidatingCode(false);
+    }
+  };
+
+  const handleSubscribe = async () => {
+    setRedirectingToStripe(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setRedirectingToStripe(false);
+        return;
+      }
+
       const response = await fetch('/api/stripe/create-checkout-session', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        credentials: 'include', // Inclure les cookies pour la session Supabase
         body: JSON.stringify({
-          priceId: 'price_1SLk5YBCm6ICmefCsNVErENJ', // Price ID Stripe pour 7.99€/mois
-          userId: user.id // Envoyer le userId dans le body
+          userId: user.id,
         }),
       });
 
-      const { url } = await response.json();
-      
-      if (url) {
-        window.location.href = url;
+      const result = await response.json();
+
+      if (result.url) {
+        window.location.href = result.url;
       } else {
-        throw new Error('Erreur lors de la création de la session de paiement');
+        setRedirectingToStripe(false);
+        alert('Erreur lors de la création de la session de paiement');
       }
     } catch (error) {
-      console.error('Erreur abonnement:', error);
-      setError('Erreur lors de l\'initialisation du paiement. Veuillez réessayer.');
-    } finally {
-      setIsLoading(false);
+      console.error('Erreur création session Stripe:', error);
+      setRedirectingToStripe(false);
+      alert('Erreur lors de la redirection vers Stripe');
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      
-      {/* Modal */}
-      <div className="relative bg-white rounded-2xl shadow-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-        {/* Header - Non fermable */}
-        <div className="sticky top-0 bg-gradient-to-r from-blue-600 to-purple-600 text-white p-6 rounded-t-2xl">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-                <Star className="h-6 w-6" />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold">Accédez à Redakia Pro</h2>
-                <p className="text-blue-100">Débloquez toutes les fonctionnalités</p>
-              </div>
-            </div>
-            <div className="text-sm text-blue-100">
-              🔒 Accès requis
-            </div>
-          </div>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full mx-4 overflow-hidden">
+        {/* Header - Pas de bouton de fermeture car non-closable */}
+        <div className="bg-gradient-to-r from-redakia-primary to-blue-600 p-6 text-white">
+          <h2 className="text-2xl font-bold">Accès à Redakia</h2>
+          <p className="text-white/90 mt-1">Choisissez votre mode d'accès</p>
         </div>
 
-        <div className="p-8">
-          <div className="grid md:grid-cols-2 gap-8">
-            {/* Plan d'abonnement */}
-            <div className="space-y-6">
-              <div className="text-center">
-                <h3 className="text-2xl font-bold text-gray-900 mb-2">Abonnement Pro</h3>
-                <div className="flex items-baseline justify-center space-x-2">
-                  <span className="text-5xl font-bold text-blue-600">7,99€</span>
-                  <span className="text-gray-500">/mois</span>
-                </div>
-                <p className="text-gray-600 mt-2">Facturation mensuelle • Annulable à tout moment</p>
+        <div className="p-8 space-y-6">
+          {/* Option 1 : Abonnement */}
+          <div className="border-2 border-gray-200 rounded-xl p-6 hover:border-redakia-primary transition-all">
+            <div className="flex items-start gap-4">
+              <div className="p-3 bg-gradient-to-r from-redakia-primary/10 to-blue-600/10 rounded-xl">
+                <CreditCard className="h-6 w-6 text-redakia-primary" />
               </div>
-
-              {/* Fonctionnalités incluses */}
-              <div className="space-y-4">
-                <h4 className="font-semibold text-gray-900 flex items-center">
-                  <Zap className="h-5 w-5 text-yellow-500 mr-2" />
-                  Fonctionnalités incluses
-                </h4>
-                <div className="space-y-3">
-                  {[
-                    'Bilans psychologiques illimités',
-                    'IA avancée pour l\'analyse',
-                    'Templates personnalisables',
-                    'Export PDF professionnel',
-                    'Support prioritaire',
-                    'Sauvegarde cloud sécurisée'
-                  ].map((feature, index) => (
-                    <div key={index} className="flex items-center space-x-3">
-                      <Check className="h-5 w-5 text-green-500 flex-shrink-0" />
-                      <span className="text-gray-700">{feature}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Bouton d'abonnement */}
-              <button
-                onClick={handleSubscribe}
-                disabled={isLoading}
-                className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white py-4 px-6 rounded-xl font-semibold text-lg hover:from-blue-700 hover:to-purple-700 transition-all duration-200 flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg"
-              >
-                {isLoading ? (
-                  <>
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
-                    <span>Initialisation...</span>
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="h-5 w-5" />
-                    <span>S'abonner maintenant</span>
-                  </>
-                )}
-              </button>
-
-              {error && (
-                <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                  <p className="text-red-600 text-sm">{error}</p>
-                </div>
-              )}
-
-              {/* Sécurité */}
-              <div className="flex items-center justify-center space-x-2 text-sm text-gray-500">
-                <Shield className="h-4 w-4" />
-                <span>Paiement sécurisé par Stripe</span>
-              </div>
-            </div>
-
-            {/* Code testeur */}
-            <div className="space-y-6">
-              <div className="text-center">
-                <div className="w-16 h-16 bg-gradient-to-r from-green-400 to-blue-500 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Gift className="h-8 w-8 text-white" />
-                </div>
-                <h3 className="text-2xl font-bold text-gray-900 mb-2">Code d'invitation</h3>
-                <p className="text-gray-600">Vous avez un code testeur ?</p>
-              </div>
-
-              <div className="bg-gradient-to-r from-green-50 to-blue-50 rounded-xl p-6 border border-green-200">
-                <TesterCodeField 
-                  onSuccess={onTesterSuccess}
-                  className="bg-transparent border-0 p-0"
-                />
-              </div>
-
-              <div className="text-center">
-                <p className="text-sm text-gray-500">
-                  💡 <strong>Conseil :</strong> Les codes testeurs offrent un accès gratuit temporaire
+              <div className="flex-1">
+                <h3 className="text-xl font-bold text-gray-800 mb-2">Abonnement mensuel</h3>
+                <p className="text-gray-600 mb-4">
+                  Accès complet à toutes les fonctionnalités de Redakia pour 7,99€/mois.
                 </p>
+                <button
+                  onClick={handleSubscribe}
+                  disabled={redirectingToStripe}
+                  className="bg-gradient-to-r from-redakia-primary to-blue-600 hover:from-redakia-primary-dark hover:to-blue-700 text-white px-6 py-3 rounded-xl font-semibold transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {redirectingToStripe ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Redirection...
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="h-4 w-4" />
+                      S'abonner (7,99€/mois)
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="mt-8 pt-6 border-t border-gray-200">
-            <div className="text-center">
-              <p className="text-sm text-gray-500">
-                En continuant, vous acceptez nos{' '}
-                <a href="/conditions" className="text-blue-600 hover:text-blue-700 underline">
-                  conditions d'utilisation
-                </a>{' '}
-                et notre{' '}
-                <a href="/privacy" className="text-blue-600 hover:text-blue-700 underline">
-                  politique de confidentialité
-                </a>
-                .
-              </p>
+          {/* Séparateur */}
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-gray-200"></div>
+            </div>
+            <div className="relative flex justify-center text-sm">
+              <span className="bg-white px-4 text-gray-500">ou</span>
+            </div>
+          </div>
+
+          {/* Option 2 : Code testeur */}
+          <div className="border-2 border-gray-200 rounded-xl p-6 hover:border-green-500 transition-all">
+            <div className="flex items-start gap-4">
+              <div className="p-3 bg-gradient-to-r from-green-500/10 to-emerald-500/10 rounded-xl">
+                <Key className="h-6 w-6 text-green-600" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-xl font-bold text-gray-800 mb-2">Code testeur</h3>
+                <p className="text-gray-600 mb-4">
+                  Vous avez un code d'invitation ? Entrez-le ci-dessous pour obtenir un accès gratuit.
+                </p>
+                <form onSubmit={handleTesterCodeSubmit} className="space-y-3">
+                  <div>
+                    <input
+                      type="text"
+                      value={testerCode}
+                      onChange={(e) => setTesterCode(e.target.value.toUpperCase())}
+                      placeholder="Entrez votre code testeur"
+                      className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-all font-medium"
+                      disabled={validatingCode}
+                    />
+                    {codeError && (
+                      <p className="text-red-600 text-sm mt-2">{codeError}</p>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={!testerCode.trim() || validatingCode}
+                    className="w-full bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white px-6 py-3 rounded-xl font-semibold transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  >
+                    {validatingCode ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Vérification...
+                      </>
+                    ) : (
+                      <>
+                        <Key className="h-4 w-4" />
+                        Activer le code
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
             </div>
           </div>
         </div>
@@ -206,3 +227,4 @@ export default function PaywallModal({
     </div>
   );
 }
+

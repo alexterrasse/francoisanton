@@ -39,18 +39,22 @@ export function useAccess() {
         }
 
         // Récupérer les informations de l'utilisateur
+        // Si l'utilisateur n'existe pas dans la table users, c'est un nouveau compte = pas d'accès
         const { data: userData, error: userError } = await supabase
           .from('users')
           .select(`
             is_tester,
             tester_activated_at,
-            tester_expires_at
+            tester_expires_at,
+            subscription_status,
+            stripe_customer_id
           `)
           .eq('id', user.id)
-          .single();
+          .maybeSingle(); // Utiliser maybeSingle() au lieu de single() pour gérer le cas où l'utilisateur n'existe pas
 
-        if (userError) {
-          console.error('Erreur récupération utilisateur:', userError);
+        // Si l'utilisateur n'existe pas dans la table users, c'est un nouveau compte = pas d'accès
+        if (userError || !userData) {
+          console.log('Utilisateur non trouvé dans la table users (nouveau compte) - pas d\'accès');
           setAccessStatus({
             hasAccess: false,
             isTester: false,
@@ -72,14 +76,8 @@ export function useAccess() {
           }
         }
 
-        // Vérifier l'abonnement Stripe
-        const { data: subscriptionData } = await supabase
-          .from('users')
-          .select('subscription_status, stripe_customer_id')
-          .eq('id', user.id)
-          .single();
-        
-        const hasStripeSubscription = subscriptionData?.subscription_status === 'active';
+        // Vérifier l'abonnement Stripe (déjà récupéré dans userData)
+        const hasStripeSubscription = userData.subscription_status === 'active';
 
         // L'utilisateur a accès s'il est testeur valide OU a un abonnement Stripe
         const hasAccess = isTesterValid || hasStripeSubscription;
@@ -105,6 +103,17 @@ export function useAccess() {
     };
 
     checkAccess();
+    
+    // Réécouter les changements d'auth pour mettre à jour l'accès
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        checkAccess();
+      }
+    });
+    
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   return accessStatus;

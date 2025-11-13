@@ -16,10 +16,16 @@ export default function Header() {
     // Vérifier l'état de connexion
     supabase.auth.getUser().then(({ data: { user }, error }) => {
       if (error) {
-        console.log('Erreur de session:', error);
-        // Nettoyer la session corrompue
-        supabase.auth.signOut();
-        setUser(null);
+        // Ignorer les erreurs de refresh token expiré (normal lors du démarrage)
+        if (error.message?.includes('Refresh Token') || error.message?.includes('refresh_token')) {
+          // Session expirée, nettoyer silencieusement
+          supabase.auth.signOut().catch(() => {});
+          setUser(null);
+        } else {
+          console.log('Erreur de session:', error);
+          supabase.auth.signOut();
+          setUser(null);
+        }
       } else {
         setUser(user);
       }
@@ -29,7 +35,7 @@ export default function Header() {
     // Écouter les changements d'état
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        if (event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
+        if (event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
           setUser(session?.user ?? null);
         }
         setLoading(false);
@@ -64,31 +70,40 @@ export default function Header() {
         <div className="flex justify-between items-center h-20">
           <Logo variant="full" size="md" href="/" />
           
-          <nav className="flex items-center space-x-6">
-            {user ? (
-              <>
+          <div className="flex items-center space-x-6">
+            {/* Redakia en haut à droite avec gradient */}
+            <div className="hidden md:block">
+              <span className="text-lg font-semibold bg-gradient-to-r from-redakia-primary to-blue-600 bg-clip-text text-transparent">
+                Redakia
+              </span>
+            </div>
+            
+            <nav className="flex items-center space-x-4">
+              {user ? (
+                <>
+                  <Link
+                    href="/app"
+                    className="text-gray-600 hover:text-redakia-primary px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 hover:bg-gray-100 hover:scale-105"
+                  >
+                    Tableau de bord
+                  </Link>
+                  <button
+                    onClick={handleSignOut}
+                    className="group bg-gradient-to-r from-gray-500 to-gray-600 hover:from-gray-600 hover:to-gray-700 text-white px-4 py-2 rounded-lg font-medium shadow-md hover:shadow-lg transition-all duration-300 flex items-center space-x-2"
+                  >
+                    <span>Se déconnecter</span>
+                  </button>
+                </>
+              ) : (
                 <Link
-                  href="/app"
-                  className="text-gray-600 hover:text-redakia-primary px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-300 hover:bg-gray-100 hover:scale-105"
+                  href="/auth"
+                  className="group bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center space-x-2"
                 >
-                  Tableau de bord
+                  <span>Se connecter</span>
                 </Link>
-                <button
-                  onClick={handleSignOut}
-                  className="group bg-gradient-to-r from-red-500 to-red-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center space-x-2"
-                >
-                  <span>Se déconnecter</span>
-                </button>
-              </>
-            ) : (
-              <Link
-                href="/auth"
-                className="group bg-gradient-to-r from-redakia-primary to-blue-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center space-x-2"
-              >
-                <span>Se connecter</span>
-              </Link>
-            )}
-          </nav>
+              )}
+            </nav>
+          </div>
         </div>
       </div>
     </header>
